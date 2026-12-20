@@ -1294,6 +1294,27 @@ async function tryRoute(route, proxy, appid, ms) {
   return info;
 }
 async function fetchAppInfo(appid) {
+  // 1. Сначала пробуем appdetails напрямую или через прокси
+  const appDetailsUrl = `https://store.steampowered.com/api/appdetails?appids=${appid}&cc=US&l=russian`;
+  for (const proxy of STEAM_PROXIES) {
+    try {
+      const r = await fetchTimeout(proxy.wrap(appDetailsUrl), 8000);
+      if (!r.ok) continue;
+      const text = await r.text();
+      const data = JSON.parse(text);
+      const d = data && data[appid];
+      if (d && d.success && d.data) {
+        const info = {
+          name: String(d.data.name || ""),
+          header: String(d.data.header_image || ""),
+          capsule: String(d.data.capsule_imagev5 || d.data.capsule_image || "")
+        };
+        cacheInfo(appid, info);
+        return info;
+      }
+    } catch (e) { /* пробуем следующий прокси */ }
+  }
+  // 2. Если appdetails не сработал — обычное сканирование
   const cached = cachedInfo(appid);
   if (cached && cached.header) return cached;
 
