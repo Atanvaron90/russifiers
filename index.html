@@ -995,29 +995,45 @@ function phSVG(letter) {
 // (store_item_assets/steam/apps/<appid>/<hash>/header.jpg), который нельзя вычислить заранее.
 // Когда цепочка стандартных адресов исчерпана (всё 404) и есть AppID, в фоне получаем точный
 // адрес из Steam (fetchAppInfo — через прокси, с кэшем в localStorage) и подставляем картинку.
-const healTried = new Set(); // AppID, уже проверенные в этой сессии — не дёргаем повторно
+const healTried = new Map(); // appid -> timestamp последней попытки (не чаще раза в 30 сек)
 async function healCover(img, appid) {
   appid = String(appid);
-  if (healTried.has(appid)) return;
-  healTried.add(appid);
+  // Если header уже в кэше — подставляем сразу, без ожидания
+  const cached = cachedInfo(appid);
+  if (cached && cached.header) {
+    if (img.isConnected && img.src !== cached.header) {
+      img.dataset.healed = "1";
+      img.onerror = () => { img.onerror = null; };
+      img.src = cached.header;
+    }
+    return;
+  }
+  const last = healTried.get(appid) || 0;
+  if (Date.now() - last < 30000) return;
+  healTried.set(appid, Date.now());
   try {
     const info = await fetchAppInfo(appid);
     if (img.isConnected && info && info.header) {
-      img.onerror = () => { img.onerror = null; }; // не нашёлся и он — остаётся заглушка
+      img.dataset.healed = "1";
+      img.onerror = () => { img.onerror = null; };
       img.src = info.header;
     }
-  } catch (e) { /* прокси недоступны — остаётся заглушка */ }
+  } catch (e) { /* прокси недоступны — остаётся то, что загрузилось */ }
 }
 function setCoverCascade(img, urls, healAppId) {
   let i = 0;
   img.onerror = () => {
+    if (img.dataset.healed) { img.onerror = null; return; } // header уже подставлен — не трогаем
     i++;
     if (i < urls.length) {
       img.src = urls[i];
-      if (i === urls.length - 1) { img.onerror = null; if (healAppId) healCover(img, healAppId); }
     } else img.onerror = null;
   };
   img.src = urls[0];
+  // Запускаем самолечение СРАЗУ, параллельно с перебором цепочки:
+  // если загрузится миниатюра (capsule), она временно покажется,
+  // а healCover подменит её на правильный header, как только получит его.
+  if (healAppId) healCover(img, healAppId);
 }
 function coverURLs(p) {
   const c = p.cover || {};
@@ -1290,13 +1306,27 @@ async function fetchAppInfo(appid) {
   const cached = cachedInfo(appid);
   if (cached && cached.header) return cached;
 
+  // Приоритет: appdetails через прокси — единственный источник точного hash-URL header_image.
+  // Именно этот запрос даёт правильную обложку для новых игр (Red Rising и др.).
+  // Прямой запрос (proxy.name === "direct") не используем — CORS не пропустит.
+  const appDetailsRoute = APP_ROUTES.find(r => r.name === "appdetails");
+  if (appDetailsRoute) {
+    for (const proxy of STEAM_PROXIES) {
+      if (proxy.name === "direct") continue;
+      try {
+        const info = await tryRoute(appDetailsRoute, proxy, appid, 10000);
+        if (!info.name && cached?.name) info.name = cached.name;
+        cacheInfo(appid, info);
+        if (info.header) return info;
+      } catch (e) { /* пробуем следующий прокси */ }
+    }
+  }
+
   // «только название» от сохранённого маршрута — пригодится, если картинку не даст никто
   let fallback = null;
   const saved = localStorage.getItem(LS_APP_ROUTE);
   if (saved) {
     const [ri, pi] = saved.split(":").map(Number);
-    // directOnly-маршруты имеют смысл только напрямую; состав маршрутов менялся —
-    // устаревшую пару не используем и сбрасываем, чтобы скан выбрал живую заново
     const okPair = APP_ROUTES[ri] && STEAM_PROXIES[pi] && !(APP_ROUTES[ri].directOnly && STEAM_PROXIES[pi].name !== "direct");
     if (okPair) {
       try {
@@ -1304,7 +1334,7 @@ async function fetchAppInfo(appid) {
         if (!info.name && cached?.name) info.name = cached.name;
         cacheInfo(appid, info);
         if (info.header) return info;
-        fallback = info; // без картинки не останавливаемся — скан попробует остальные источники
+        fallback = info;
       } catch (e) {
         localStorage.removeItem(LS_APP_ROUTE);
         console.warn("Инфо по AppID: сохранённый маршрут не ответил —", APP_ROUTES[ri].name + "/" + STEAM_PROXIES[pi].name, "(", e.message, ")");
@@ -2393,7 +2423,7 @@ function queueAppIdLookup(immediate = false) {
         const slug = titleFromSlug(raw);
         const res = slug ? await Promise.race([
           steamSearch(slug),
-          new Promise(r => setTimeout(() => r(null), 45000)) // не держим форму дольше 45 с
+          new Promise(r => setTimeout(() => r(null), 15000)) // не держим форму дольше 45 с
         ]) : null;
         if (seq !== appIdSeq) return;
         const hit = res && res.find(x => x.id === String(appid));
@@ -2411,7 +2441,7 @@ function queueAppIdLookup(immediate = false) {
       const slug = titleFromSlug(raw);
       const res = slug ? await Promise.race([
         steamSearch(slug),
-        new Promise(r => setTimeout(() => r(null), 45000)) // не держим форму дольше 45 с
+        new Promise(r => setTimeout(() => r(null), 15000)) // не держим форму дольше 45 с
       ]) : null;
       if (seq !== appIdSeq) return;
       const hit = res && res.find(x => x.id === String(appid));
