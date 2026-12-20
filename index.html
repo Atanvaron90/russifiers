@@ -1095,8 +1095,24 @@ async function steamSearch(term) {
   return anyAnswered ? [] : null;
 }
 
-const appInfoCache = (() => { try { return JSON.parse(localStorage.getItem(LS_APPNAMES)) || {}; } catch (e) { return {}; } })();
+// Страницы-заглушки (бан Steam или прокси за датацентровый IP, Cloudflare-челлендж) отдают HTML
+// с такими заголовками: раньше такой «титул» принимался за название игры («Access Denied»),
+// попадал в кэш и в форму. Такие строки считаем признаком страницы-ошибки, а не названия.
+const BAD_PAGE_RE = /^\s*(access denied|доступ (закрыт|запрещ[её]н|ограничен)|forbidden|запрещ[её]но|ошибка|проверьте|just a moment|attention required|please wait|blocked|you don'?t have permission|page not found|error 4\d\d|error:)/i;
+const appInfoCache = (() => {
+  let v = {};
+  try { v = JSON.parse(localStorage.getItem(LS_APPNAMES)) || {}; } catch (e) { v = {}; }
+  // чистим кэш от «названий» со страниц-заглушек, попавших туда до проверки
+  let dirty = false;
+  for (const k of Object.keys(v)) {
+    const name = typeof v[k] === "string" ? v[k] : (v[k] && v[k].name);
+    if (name && BAD_PAGE_RE.test(name)) { delete v[k]; dirty = true; }
+  }
+  if (dirty) { try { localStorage.setItem(LS_APPNAMES, JSON.stringify(v)); } catch (e) {} }
+  return v;
+})();
 function cacheInfo(id, info) {
+  if (info && info.name && BAD_PAGE_RE.test(info.name)) info = { ...info, name: "" }; // мусор не кэшируем
   appInfoCache[id] = info;
   const keys = Object.keys(appInfoCache);
   if (keys.length > 300) delete appInfoCache[keys[0]];
@@ -1122,16 +1138,29 @@ const APP_ROUTES = [
     } },
   { name:"steamspy", url: id => `https://steamspy.com/api.php?request=appdetails&appid=${id}`,
     parse: j => (j && j.name) ? { name: String(j.name), header: "", capsule: "" } : null },
+  { name:"jina", url: id => `https://r.jina.ai/https://store.steampowered.com/app/${id}/`,
+    text: (t, id) => {
+      const m = t.match(/^Title:\s*(.+?)\s*$/m);
+      const im = t.match(new RegExp("https://shared\\.[a-z]+\\.steamstatic\\.com/store_item_assets/steam/apps/" + id + "/[0-9a-f]{10,}/header\\.jpg", "i"));
+      const name = m ? (cleanTitle(m[1].replace(/\s*\|\s*Steam\s*$/i, "")) || "") : "";
+      if (!name && !im) return null;
+      return { name, header: im ? im[0].replace(/^http:/, "https:") : "", capsule: "" };
+    } },
   { name:"htmlpage", url: id => `https://store.steampowered.com/app/${id}/?l=russian`, html: true }
 ];
+function cleanTitle(raw) {
+  let t = (raw || "").trim();
+  t = t.replace(/^Save \d+% on\s+/i, "")
+       .replace(/^(Купить|Сохранить \d+% на|Скидка \d+% на|Сэкономьте \d+% (?:при покупке|на)|Экономия \d+% (?:при покупке|на))\s+/i, "");
+  t = t.replace(/\s+(on Steam|в Steam)$/i, "");
+  if (!t || BAD_PAGE_RE.test(t)) return null; // страница-заглушка — не название игры
+  return t;
+}
 function parseOgTitle(html) {
   const m = html.match(/<meta\s+property="og:title"\s+content="([^"]+)"/i)
         || html.match(/<title>([^<]+)<\/title>/i);
   if (!m) return null;
-  let t = m[1].trim();
-  t = t.replace(/^Save \d+% on\s+/i, "").replace(/^(Купить|Сохранить \d+% на|Скидка \d+% на)\s+/i, "");
-  t = t.replace(/\s+(on Steam|в Steam)$/i, "");
-  return t || null;
+  return cleanTitle(m[1]);
 }
 function parseOg(html) {
   const im = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i);
@@ -1151,7 +1180,12 @@ async function tryRoute(route, proxy, appid, ms) {
   let info;
   if (route.html) {
     info = parseOg(text);
-    if (!info.name && !info.header) throw new Error("og-теги не найдены");
+    // настоящая карточка Steam всегда имеет og:image; страницы-заглушки («Access Denied»,
+    // Cloudflare-челлендж, «недоступно в регионе») — нет: без картинки маршрут не считается ответившим
+    if (!info.header) throw new Error("og:image не найден — страница-заглушка?");
+  } else if (route.text) {
+    info = route.text(text, appid);
+    if (!info || (!info.name && !info.header)) throw new Error("данные не найдены в тексте страницы");
   } else {
     let j; try { j = JSON.parse(text); } catch (e) { throw new Error("ответ не JSON"); }
     info = route.parse(j, appid);
@@ -1184,6 +1218,7 @@ async function fetchAppInfo(appid) {
     for (let ri = 0; ri < APP_ROUTES.length; ri++) {
       const route = APP_ROUTES[ri], proxy = STEAM_PROXIES[pi];
       if (route.html && proxy.name === "direct") continue;
+      if (route.name === "jina" && proxy.name !== "direct") continue; // reader-прокси работает напрямую
       tasks.push(
         tryRoute(route, proxy, appid, 20000)
           .then(info => {
@@ -2107,7 +2142,8 @@ function effectiveCover() {
       appid: aid,
       name: found?.name || info.name || "",
       header: info.header || "",
-      capsule: info.capsule || ""
+      // миниатюра из поиска — запасная обложка на случай, когда API недоступен
+      capsule: found?.tiny || info.capsule || ""
     };
   }
   return titlePick;
@@ -2200,7 +2236,24 @@ function queueAppIdLookup(immediate = false) {
         ? "Название и обложка из Steam (точный адрес картинки) — можно отредактировать вручную."
         : "Название из Steam — можно отредактировать вручную.");
     } else {
-      setNote(`Steam API недоступен из этой сети. Впиши название вручную — обложка по AppID подтянется. Сверить название: <a href="https://store.steampowered.com/app/${appid}/" target="_blank" rel="noopener">страница игры в Steam</a>`);
+      // API не ответил — ищем игру по названию из ссылки (поиск порой проходит там, где appdetails закрыт)
+      const slug = titleFromSlug(raw);
+      const res = slug ? await Promise.race([
+        steamSearch(slug),
+        new Promise(r => setTimeout(() => r(null), 45000)) // не держим форму дольше 45 с
+      ]) : null;
+      if (seq !== appIdSeq) return;
+      const hit = res && res.find(x => x.id === String(appid));
+      if (hit) {
+        lastFound = res;
+        titleAuto = true;
+        $("fTitle").value = hit.name;
+        cacheInfo(appid, { name: hit.name, header: "", capsule: hit.tiny || "" });
+        updateCoverPreview();
+        setNote("Название и миниатюра из поиска Steam. Обложку в полном размере сайт подтянет, когда ответит API, — или вставь ссылку на картинку вручную.");
+      } else {
+        setNote(`Steam API недоступен из этой сети. Впиши название вручную — обложка по AppID подтянется. Сверить название: <a href="https://store.steampowered.com/app/${appid}/" target="_blank" rel="noopener">страница игры в Steam</a>`);
+      }
     }
   };
   if (immediate) run();
