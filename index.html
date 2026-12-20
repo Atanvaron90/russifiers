@@ -399,10 +399,19 @@
     color: #e4e6eb; transform: scale(1.15);
   }
   .g-grid { display:grid; grid-template-columns:250px 1fr; }
-  .g-cover-link { display:flex; align-items:center; justify-content:center; background:var(--field); overflow:hidden; }
+  .g-cover-link { position:relative; display:flex; align-items:center; justify-content:center; background:var(--field); overflow:hidden; }
   .g-cover-link img { transition:filter .15s; }
   .g-cover-link.no-link { pointer-events:none; }
   .g-cover { width:100%; height:auto; max-height:82vh; object-fit:contain; background:var(--field); }
+  /* горизонтальная обложка в вертикальном слоте (новые игры без hash-вертикали в открытых API):
+     слот держит пропорцию 600x900, подложка — та же картинка, размытая и растянутая */
+  .g-cover-link.wide-cover { aspect-ratio:600/900; }
+  .g-cover-link.wide-cover::before {
+    content:""; position:absolute; inset:0; z-index:0;
+    background-image:var(--cover-bg, none); background-size:cover; background-position:center;
+    filter:blur(16px) brightness(.72); transform:scale(1.12);
+  }
+  .g-cover-link.wide-cover .g-cover { height:100%; max-height:none; background:transparent; position:relative; z-index:1; }
   .g-body { padding:20px 24px; min-height:340px; max-height:82vh; overflow:auto; }
   .g-body h2 { margin-bottom:6px; }
   .g-title-link { color:inherit; text-decoration:none; }
@@ -822,7 +831,8 @@ const LS_VIEW = "russifiers_view";
 const LS_FILTER = "russifiers_filter";
 const LS_STEAM_COMBO = "russifiers_steam_combo";
 const LS_APP_ROUTE = "russifiers_app_route";
-const LS_APPNAMES = "russifiers_appnames_v2";
+// v3: в v2 у новых игр мог закэшироваться og:image (capsule_616x353) вместо header.jpg — не переиспользуем
+const LS_APPNAMES = "russifiers_appnames_v3";
 
 const isNarrowScreen = () => window.matchMedia("(max-width: 640px)").matches;
 
@@ -1200,13 +1210,17 @@ function parseOgTitle(html) {
   if (!m) return null;
   return cleanTitle(m[1]);
 }
-function parseOg(html) {
+function parseOg(html, id) {
   const im = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i);
-  return {
-    name: parseOgTitle(html) || "",
-    header: im ? im[1].replace(/^http:/, "https:") : "",
-    capsule: ""
-  };
+  let header = im ? im[1].replace(/^http:/, "https:") : "";
+  if (id) {
+    // og:image у Steam — capsule_616x353 (пропорция «выше» слота сайта). Настоящий header.jpg
+    // 460x215 есть в HTML страницы: у новых игр — с hash-сегментом, у старых — классический путь
+    const hm = html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/store_item_assets/steam/apps/" + id + "/[0-9a-f]{10,}/header\\.jpg", "i"))
+            || html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/steam/apps/" + id + "/header\\.jpg", "i"));
+    if (hm) header = hm[0];
+  }
+  return { name: parseOgTitle(html) || "", header, capsule: "" };
 }
 async function tryRoute(route, proxy, appid, ms) {
   const r = await fetchTimeout(proxy.wrap(route.url(appid)), ms, route.headers);
@@ -1217,7 +1231,7 @@ async function tryRoute(route, proxy, appid, ms) {
   }
   let info;
   if (route.html) {
-    info = parseOg(text);
+    info = parseOg(text, appid);
     // настоящая карточка Steam всегда имеет og:image; страницы-заглушки («Access Denied»,
     // Cloudflare-челлендж, «недоступно в регионе») — нет: без картинки маршрут не считается ответившим
     if (!info.header) throw new Error("og:image не найден — страница-заглушка?");
@@ -1508,9 +1522,11 @@ const isConstructedUrl = (p) => {
 };
 async function autoHealCovers() {
   if (!state.token) return;
+  // обложки, попавшие в карточку из og:image (capsule_616x353), заменяем на header.jpg из Steam
+  const isOgCover = p => /capsule_616x353\.jpg/.test(p.cover?.url || "");
   const need = state.projects.filter(p =>
-    p.cover?.appid && (!p.cover.url || isConstructedUrl(p)) &&
-    !cachedInfo(p.cover.appid)?.header && !autoHealTried.has(p.cover.appid));
+    p.cover?.appid && !autoHealTried.has(p.cover.appid) &&
+    (isOgCover(p) || ((!p.cover.url || isConstructedUrl(p)) && !cachedInfo(p.cover.appid)?.header)));
   if (!need.length) return;
   let fixed = 0;
   for (const p of need) {
@@ -2058,7 +2074,15 @@ const steamStoreURL = p => p.cover?.appid ? `https://store.steampowered.com/app/
 // Высота окна игры подгоняется под высоту обложки слева; обложка не обрезается,
 // а если ссылок много — они листаются внутри правой части.
 function syncGameBody() {
-  const body = $("gBody"), img = $("gCover");
+  const body = $("gBody"), img = $("gCover"), link = $("gCoverLink");
+  // у новых игр Steam вертикальный library_600x900 раздаёт только по hash-адресу из клиентского
+  // манифеста (в открытых API и HTML его нет). Если в вертикальный слот загрузилась горизонтальная
+  // обложка — оформляем слот как в библиотеке Steam: размытая растянутая подложка + чёткий арт
+  const wide = !isNarrowScreen() && img.naturalWidth && img.src && !img.src.startsWith("data:")
+    && (img.naturalWidth / img.naturalHeight > 1.2);
+  link.classList.toggle("wide-cover", !!wide);
+  if (wide) link.style.setProperty("--cover-bg", 'url("' + (img.currentSrc || img.src) + '")');
+  else link.style.removeProperty("--cover-bg");
   if ($("gameModal").classList.contains("hidden") || isNarrowScreen()) {
     body.style.maxHeight = "";
     return;
