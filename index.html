@@ -1003,8 +1003,8 @@ function coverURLs(p) {
   // Точный адрес, выученный ранее из Steam (кэш в localStorage) — сразу после стандартных путей
   const healed = c.appid ? cachedInfo(c.appid) : null;
   const urls = [
+    ...(healed && healed.header ? [healed.header] : []), // точный hash-адрес — первым
     ...(c.appid ? steamHeaderURLs(c.appid) : []),
-    ...(healed && healed.header ? [healed.header] : []),
     c.url, c.capsule, ...(c.appid ? steamCapsuleURLs(c.appid) : []),
     phSVG((p.title[0] || "?").toUpperCase())
   ];
@@ -1018,10 +1018,10 @@ function gameCoverURLs(p) {
   return dedupe(urls);
 }
 
-function fetchTimeout(url, ms = 8000) {
+function fetchTimeout(url, ms = 8000, headers) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
-  return fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(t));
+  return fetch(url, { signal: ctrl.signal, ...(headers ? { headers } : {}) }).finally(() => clearTimeout(t));
 }
 
 const STEAM_PROXIES = [
@@ -1036,9 +1036,9 @@ const failedCombos = new Set();
 
 const SEARCH_SOURCES = [
   { name:"community", url: t => "https://steamcommunity.com/actions/SearchApps/" + encodeURIComponent(t),
-    parse: j => Array.isArray(j) ? j.map(x => ({ id:String(x.appid ?? ""), name:x.name || "", tiny:x.icon || x.logo || "" })) : [] },
+    parse: j => Array.isArray(j) ? j.map(x => ({ id:String(x.appid ?? ""), name:x.name || "", tiny:x.logo || x.icon || "" })) : [] },
   { name:"storesearch", url: t => "https://store.steampowered.com/api/storesearch/?term=" + encodeURIComponent(t) + "&cc=US&l=russian",
-    parse: j => (j && Array.isArray(j.items)) ? j.items.map(x => ({ id:String(x.id ?? x.appid ?? ""), name:x.name || "", tiny:x.tiny_capsule || "" })) : [] },
+    parse: j => (j && Array.isArray(j.items)) ? j.items.map(x => ({ id:String(x.id ?? x.appid ?? ""), name:x.name || "", tiny:x.tiny_image || "" })) : [] },
   { name:"htmlpage", url: t => "https://store.steampowered.com/search/?term=" + encodeURIComponent(t), html:true }
 ];
 function parseSearchHTML(html) {
@@ -1098,7 +1098,7 @@ async function steamSearch(term) {
 // Страницы-заглушки (бан Steam или прокси за датацентровый IP, Cloudflare-челлендж) отдают HTML
 // с такими заголовками: раньше такой «титул» принимался за название игры («Access Denied»),
 // попадал в кэш и в форму. Такие строки считаем признаком страницы-ошибки, а не названия.
-const BAD_PAGE_RE = /^\s*(access denied|доступ (закрыт|запрещ[её]н|ограничен)|forbidden|запрещ[её]но|ошибка|проверьте|just a moment|attention required|please wait|blocked|you don'?t have permission|page not found|error 4\d\d|error:)/i;
+const BAD_PAGE_RE = /^\s*(access denied|доступ (закрыт|запрещ[её]н|ограничен)|forbidden|запрещ[её]но|ошибка|проверьте|just a moment|attention required|please wait|blocked|you don'?t have permission|page not found|error 4\d\d|error:|html convert error|error in converting)/i;
 const appInfoCache = (() => {
   let v = {};
   try { v = JSON.parse(localStorage.getItem(LS_APPNAMES)) || {}; } catch (e) { v = {}; }
@@ -1135,6 +1135,33 @@ function cachedInfo(id) {
   return typeof v === "string" ? { name: v, header: "", capsule: "" } : v;
 }
 const APP_ROUTES = [
+  // r.jina.ai с x-return-format: html возвращает исходный HTML мимо своего конвертера в markdown
+  // (конвертер сейчас падает на страницах Steam: «Html Convert Error»); og:image хранит hash-адрес
+  { name:"jina-html", directOnly: true,
+    url: id => `https://r.jina.ai/https://store.steampowered.com/app/${id}/`,
+    headers: { "x-return-format": "html" },
+    html: true },
+  // тот же reader как транспорт до JSON appdetails — даёт и header_image, и capsule_imagev5
+  { name:"jina-api", directOnly: true,
+    url: id => "https://r.jina.ai/" + encodeURIComponent(`https://store.steampowered.com/api/appdetails?appids=${id}&cc=US&l=russian`),
+    headers: { "x-return-format": "html" },
+    text: (t, id) => {
+      const s = t.indexOf("{"), e = t.lastIndexOf("}");
+      if (s < 0 || e <= s) return null;
+      let j; try { j = JSON.parse(t.slice(s, e + 1)); } catch (err) { return null; }
+      const d = j && j[id];
+      if (d && d.success && d.data)
+        return { name: String(d.data.name || ""), header: String(d.data.header_image || ""), capsule: String(d.data.capsule_imagev5 || d.data.capsule_image || "") };
+      return null;
+    } },
+  { name:"microlink", directOnly: true,
+    url: id => "https://api.microlink.io/?url=" + encodeURIComponent(`https://store.steampowered.com/app/${id}/`) + "&meta=true",
+    parse: j => {
+      const d = j && j.data;
+      if (!d || !(d.image && d.image.url)) return null;
+      return { name: cleanTitle(String(d.title || "").replace(/\s*\|\s*Steam\s*$/i, "")) || "",
+               header: String(d.image.url).replace(/^http:/, "https:"), capsule: "" };
+    } },
   { name:"appdetails", url: id => `https://store.steampowered.com/api/appdetails?appids=${id}&cc=US&l=russian`,
     parse: (j, id) => {
       const d = j && j[id];
@@ -1182,7 +1209,7 @@ function parseOg(html) {
   };
 }
 async function tryRoute(route, proxy, appid, ms) {
-  const r = await fetchTimeout(proxy.wrap(route.url(appid)), ms);
+  const r = await fetchTimeout(proxy.wrap(route.url(appid)), ms, route.headers);
   if (!r.ok) throw new Error("HTTP " + r.status);
   let text = await r.text();
   if (proxy.json) {
@@ -1214,7 +1241,10 @@ async function fetchAppInfo(appid) {
   const saved = localStorage.getItem(LS_APP_ROUTE);
   if (saved) {
     const [ri, pi] = saved.split(":").map(Number);
-    if (APP_ROUTES[ri] && STEAM_PROXIES[pi]) {
+    // directOnly-маршруты имеют смысл только напрямую; состав маршрутов менялся —
+    // устаревшую пару не используем и сбрасываем, чтобы скан выбрал живую заново
+    const okPair = APP_ROUTES[ri] && STEAM_PROXIES[pi] && !(APP_ROUTES[ri].directOnly && STEAM_PROXIES[pi].name !== "direct");
+    if (okPair) {
       try {
         const info = await tryRoute(APP_ROUTES[ri], STEAM_PROXIES[pi], appid, 8000);
         if (!info.name && cached?.name) info.name = cached.name;
@@ -1225,6 +1255,8 @@ async function fetchAppInfo(appid) {
         localStorage.removeItem(LS_APP_ROUTE);
         console.warn("Инфо по AppID: сохранённый маршрут не ответил —", APP_ROUTES[ri].name + "/" + STEAM_PROXIES[pi].name, "(", e.message, ")");
       }
+    } else {
+      localStorage.removeItem(LS_APP_ROUTE);
     }
   }
 
@@ -1240,8 +1272,8 @@ async function scanAppInfo(appid) {
   for (let pi = 0; pi < STEAM_PROXIES.length; pi++)
     for (let ri = 0; ri < APP_ROUTES.length; ri++) {
       const route = APP_ROUTES[ri], proxy = STEAM_PROXIES[pi];
-      if (route.html && proxy.name === "direct") continue;
-      if (route.name === "jina" && proxy.name !== "direct") continue; // reader-прокси работает напрямую
+      if (route.html && proxy.name === "direct" && !route.directOnly) continue;
+      if (route.directOnly && proxy.name !== "direct") continue; // CORS-API и reader работают напрямую
       tasks.push(
         tryRoute(route, proxy, appid, 20000)
           .then(info => {
@@ -2195,8 +2227,9 @@ function updateCoverPreview() {
   } else {
     label.textContent = c.name ? `Найдено в Steam: «${c.name}»` : `Обложка из Steam (AppID ${c.appid})`;
     setCoverCascade(img, dedupe([
+      c.header, // точный hash-адрес из Steam — у новых игр стандартные пути 404
       ...(c.appid ? steamHeaderURLs(c.appid) : []),
-      c.header, c.capsule, ...(c.appid ? steamCapsuleURLs(c.appid) : []),
+      c.capsule, ...(c.appid ? steamCapsuleURLs(c.appid) : []),
       phSVG("?")
     ]), c.appid);
     const explicit = $("fAppId").value.trim() || $("fCoverUrl").value.trim();
