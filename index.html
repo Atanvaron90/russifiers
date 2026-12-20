@@ -1262,8 +1262,8 @@ function parseOg(html, id) {
   // Настоящий header.jpg 460x215 есть в HTML страницы: у новых игр — с hash-сегментом, у старых — классический путь
   let header = "";
   if (id) {
-	const hm = html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/store_item_assets/steam/apps/" + id + "/[0-9a-f]{10,}/(?:library_)?header\\.jpg", "i"))
-        || html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/steam/apps/" + id + "/(?:library_)?header\\.jpg", "i"));
+	const hm = html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/store_item_assets/steam/apps/" + id + "/[0-9a-f]{10,}/header\\.jpg", "i"))
+        || html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/steam/apps/" + id + "/header\\.jpg", "i"));
     if (hm) header = hm[0];
   }
   // og:image остаётся признаком живой страницы (заглушки его не имеют) и запасной картинкой
