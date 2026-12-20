@@ -1113,6 +1113,17 @@ const appInfoCache = (() => {
 })();
 function cacheInfo(id, info) {
   if (info && info.name && BAD_PAGE_RE.test(info.name)) info = { ...info, name: "" }; // мусор не кэшируем
+  // парциальные ответы (только название / только картинка) не должны стирать данные друг друга:
+  // иначе самолечение, получив «название без обложки», затирает миниатюру, найденную поиском
+  const old = appInfoCache[id];
+  if (info) {
+    if (typeof old === "string") { if (!info.name) info.name = old; }
+    else if (old) {
+      if (!info.name && old.name) info.name = old.name;
+      if (!info.header && old.header) info.header = old.header;
+      if (!info.capsule && old.capsule) info.capsule = old.capsule;
+    }
+  }
   appInfoCache[id] = info;
   const keys = Object.keys(appInfoCache);
   if (keys.length > 300) delete appInfoCache[keys[0]];
@@ -1183,6 +1194,7 @@ async function tryRoute(route, proxy, appid, ms) {
     // настоящая карточка Steam всегда имеет og:image; страницы-заглушки («Access Denied»,
     // Cloudflare-челлендж, «недоступно в регионе») — нет: без картинки маршрут не считается ответившим
     if (!info.header) throw new Error("og:image не найден — страница-заглушка?");
+    if (!info.name) throw new Error("og:title не найден"); // настоящая страница имеет оба тега
   } else if (route.text) {
     info = route.text(text, appid);
     if (!info || (!info.name && !info.header)) throw new Error("данные не найдены в тексте страницы");
@@ -1197,6 +1209,8 @@ async function fetchAppInfo(appid) {
   const cached = cachedInfo(appid);
   if (cached && cached.header) return cached;
 
+  // «только название» от сохранённого маршрута — пригодится, если картинку не даст никто
+  let fallback = null;
   const saved = localStorage.getItem(LS_APP_ROUTE);
   if (saved) {
     const [ri, pi] = saved.split(":").map(Number);
@@ -1205,7 +1219,8 @@ async function fetchAppInfo(appid) {
         const info = await tryRoute(APP_ROUTES[ri], STEAM_PROXIES[pi], appid, 8000);
         if (!info.name && cached?.name) info.name = cached.name;
         cacheInfo(appid, info);
-        return info;
+        if (info.header) return info;
+        fallback = info; // без картинки не останавливаемся — скан попробует остальные источники
       } catch (e) {
         localStorage.removeItem(LS_APP_ROUTE);
         console.warn("Инфо по AppID: сохранённый маршрут не ответил —", APP_ROUTES[ri].name + "/" + STEAM_PROXIES[pi].name, "(", e.message, ")");
@@ -1213,6 +1228,14 @@ async function fetchAppInfo(appid) {
     }
   }
 
+  const info = await scanAppInfo(appid);
+  if (info) return info;
+  if (fallback && (fallback.name || fallback.header)) return fallback;
+  return cached && (cached.name || cached.header) ? cached : null;
+}
+
+async function scanAppInfo(appid) {
+  const cached = cachedInfo(appid);
   const tasks = [];
   for (let pi = 0; pi < STEAM_PROXIES.length; pi++)
     for (let ri = 0; ri < APP_ROUTES.length; ri++) {
@@ -1231,14 +1254,25 @@ async function fetchAppInfo(appid) {
           })
       );
     }
+  let info = null;
   try {
-    const info = await Promise.any(tasks);
-    if (!info.name && cached?.name) info.name = cached.name;
-    cacheInfo(appid, info);
-    return info;
-  } catch (e) {
-    return cached && (cached.name || cached.header) ? cached : null;
+    info = await Promise.any(tasks);
+  } catch (e) { info = null; }
+  // быстрые маршруты вроде steamspy дают только название; обложка важнее —
+  // даём остальным источникам ещё 6 секунд, чтобы успел ответить хотя бы один с картинкой
+  if (info && !info.header) {
+    const withHeader = tasks.map(t => t.then(x => { if (!x.header) throw new Error("только название"); return x; }));
+    const better = await Promise.race([
+      Promise.any(withHeader).catch(() => null),
+      new Promise(r => setTimeout(() => r(null), 6000))
+    ]);
+    if (better && better.header) info = better;
   }
+  if (info) {
+    if (!info.name && cached?.name) info.name = cached.name;
+    if (info.name || info.header) { cacheInfo(appid, info); return info; }
+  }
+  return null;
 }
 
 const extractAppId = s => { const m = String(s).match(/(\d{2,10})/); return m ? m[1] : null; };
@@ -2234,7 +2268,26 @@ function queueAppIdLookup(immediate = false) {
       updateCoverPreview();
       setNote(info.header
         ? "Название и обложка из Steam (точный адрес картинки) — можно отредактировать вручную."
-        : "Название из Steam — можно отредактировать вручную.");
+        : "Название из Steam — добираю обложку через поиск…");
+      if (!info.header && !$("fCoverUrl").value.trim()) {
+        // маршрут дал только название (steamspy/jina без картинки) — обложку добираем из поиска:
+        // у результата есть миниатюра с hash-адресом, она и станет обложкой карточки
+        const slug = titleFromSlug(raw);
+        const res = slug ? await Promise.race([
+          steamSearch(slug),
+          new Promise(r => setTimeout(() => r(null), 45000)) // не держим форму дольше 45 с
+        ]) : null;
+        if (seq !== appIdSeq) return;
+        const hit = res && res.find(x => x.id === String(appid));
+        if (hit && hit.tiny) {
+          lastFound = res;
+          cacheInfo(appid, { name: info.name || hit.name, header: "", capsule: hit.tiny });
+          updateCoverPreview();
+          setNote("Название из Steam, обложка — миниатюра из поиска. Полноразмерную картинку сайт доберёт, когда ответит API, — или вставь ссылку на неё вручную.");
+        } else {
+          setNote("Название из Steam. Картинку можно вставить вручную (поле «Ссылка на картинку») — или опубликовать без неё: обложка доберётся при следующем ответе Steam.");
+        }
+      }
     } else {
       // API не ответил — ищем игру по названию из ссылки (поиск порой проходит там, где appdetails закрыт)
       const slug = titleFromSlug(raw);
