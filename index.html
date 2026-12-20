@@ -279,6 +279,8 @@
   .cover-preview.hidden { display:none; }
   .cover-preview img { width:180px; aspect-ratio:460/215; object-fit:cover; border-radius:8px; background:var(--field); flex:none; }
   .cov-right { flex:1; min-width:0; }
+  .cover-files { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:10px; }
+  .cover-files .hint { flex-basis:100%; margin:0; font-size:.78rem; }
   .retry-search { background:none; border:1px solid var(--border); color:var(--text); border-radius:6px; padding:2px 10px; cursor:pointer; font-size:.8rem; margin-left:6px; }
   .retry-search:hover { border-color:var(--accent); color:#a99cf5; }
 
@@ -611,6 +613,15 @@
         <div id="covLabel" class="meta"></div>
         <div id="covAlts"></div>
       </div>
+    </div>
+    <div class="cover-files">
+      <button id="pickHCover" class="tool-btn" type="button">🖼 Горизонтальная обложка из файла…</button>
+      <button id="pickVCover" class="tool-btn" type="button">🖼 Вертикальная обложка из файла…</button>
+      <button id="clearHCover" class="ver-del hidden" type="button" title="Убрать загруженную горизонтальную обложку">✕</button>
+      <button id="clearVCover" class="ver-del hidden" type="button" title="Убрать загруженную вертикальную обложку">✕</button>
+      <input id="coverFileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
+      <p id="coverFilesHint" class="hint"></p>
+      <p id="coverFilesNote" class="hint"></p>
     </div>
     <label>Ссылка на картинку</label>
     <input id="fCoverUrl" type="text" placeholder="https://...jpg/png">
@@ -1017,6 +1028,7 @@ function coverURLs(p) {
   const ogUrl = /capsule_616x353\.jpg/.test(c.url || "");
   const tiny = healed && healed.capsule && !/capsule_616x353\.jpg/.test(healed.capsule) ? healed.capsule : "";
   const urls = [
+    ...(c.horizontal ? [c.horizontal] : []), // загруженная с диска — явный выбор, над всеми автоподстановками
     ...(healed && healed.header ? [healed.header] : []), // точный hash-адрес — первым
     ...(c.appid ? steamHeaderURLs(c.appid) : []),
     ...(ogUrl && tiny ? [tiny] : []),
@@ -1029,6 +1041,7 @@ function coverURLs(p) {
 function gameCoverURLs(p) {
   const c = p.cover || {};
   const urls = [];
+  if (!isNarrowScreen() && c.vertical) urls.push(c.vertical); // загруженная с диска — первым
   if (!isNarrowScreen() && c.appid) urls.push(...steamTallURLs(c.appid));
   urls.push(...coverURLs(p));
   return dedupe(urls);
@@ -1214,7 +1227,13 @@ const APP_ROUTES = [
       if (!name && !im) return null;
       return { name, header: im ? im[0].replace(/^http:/, "https:") : "", capsule: "" };
     } },
-  { name:"htmlpage", url: id => `https://store.steampowered.com/app/${id}/?l=russian`, html: true }
+  { name:"htmlpage", url: id => `https://store.steampowered.com/app/${id}/?l=russian`, html: true },
+  // Wayback Machine — независимый CORS-канал: архив страницы магазина содержит og:image и
+  // настоящий header.jpg (префикс web.archive.org не мешает: регулярка ловит подстроку исходного
+  // URL). Снимок может устареть — каскад проверит загрузкой и уйдёт дальше, если адрес умер
+  { name:"wayback", directOnly: true,
+    url: id => `https://web.archive.org/web/2/https://store.steampowered.com/app/${id}/`,
+    html: true }
 ];
 function cleanTitle(raw) {
   let t = (raw || "").trim();
@@ -1360,6 +1379,12 @@ function migrate(p) {
   if (p.stale && !p.badge) p.badge = { ...BADGE_DEFAULT };
   delete p.stale;
   if (p.badge && !p.badge.text) delete p.badge;
+  // карточка, опубликованная с готовым URL steam/apps/<id>/… без AppID: восстанавливаем AppID,
+  // иначе обложку не вылечить (steamHeaderURLs и fetchAppInfo недоступны) — «ковёр» навсегда
+  if (p.cover && p.cover.url && !p.cover.appid) {
+    const m = String(p.cover.url).match(/steam\/apps\/(\d{2,10})\//);
+    if (m) p.cover.appid = m[1];
+  }
   return p;
 }
 
@@ -2254,6 +2279,7 @@ const setNote = html => { $("fNote").innerHTML = html || ""; };
 function effectiveCover() {
   const url = $("fCoverUrl").value.trim();
   if (url) return { url };
+  if (formCover.horizontal) return { url: formCover.horizontal }; // загруженная с диска — сразу в превью
   const aid = extractAppId($("fAppId").value);
   if (aid) {
     const info = cachedInfo(aid) || {};
@@ -2458,6 +2484,8 @@ function openForm(id = null) {
   searchSeq++; appIdSeq++;
   clearTimeout(searchTimer); clearTimeout(appIdTimer);
   titlePick = null; lastFound = []; titleAuto = false;
+  formCover = { horizontal: undefined, vertical: undefined };
+  $("coverFilesNote").textContent = "";
   const p = id ? state.projects.find(x => x.id === id) : null;
   $("formModalTitle").textContent = p ? "Редактирование русификатора" : "Добавление русификатора";
   $("fSave").textContent = p ? "Сохранить" : "Опубликовать";
@@ -2475,6 +2503,7 @@ function openForm(id = null) {
   links.forEach(addLinkRow);
   refreshOrder();
   updateCoverPreview();
+  updateCoverFiles();
   if (p?.cover?.appid && !cachedInfo(p.cover.appid)?.header) queueAppIdLookup(true);
   updateDriveStates();
   $("upBlock").open = false;
@@ -2528,6 +2557,101 @@ function refreshOrder() {
   const det = detectService(e.target.value.trim());
   if (det !== "other") sel.value = det;
 });
+
+// ---------- Обложки из локальных файлов (репозиторий, папка covers/<игра>) ----------
+// Steam хранит обложки локально: C:\Program Files (x86)\Steam\appcache\librarycache\<AppID>\
+// (вертикальная — library_600x900.jpg, горизонтальная — header.jpg). Файл копируется
+// в репозиторий через GitHub Contents API и дальше живёт на сайте независимо от Steam CDN:
+// у новых игр hash-адрес вертикали из браузера недостижим — резервная обложка решает это.
+let formCover = { horizontal: undefined, vertical: undefined }; // undefined — не трогали, null — убрали, строка — новый адрес
+let coverPickSlot = null;
+
+const safeFolderName = t => String(t || "").replace(/[\\/:*?"<>|#%+]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "обложки";
+const coverExtOf = file =>
+  ({ "image/jpeg":"jpg", "image/png":"png", "image/webp":"webp", "image/gif":"gif" }[file.type])
+  || (String(file.name || "").match(/\.(jpe?g|png|webp|gif)$/i)?.[1] || "").toLowerCase().replace("jpeg", "jpg")
+  || "jpg";
+
+function probeImage(file) {
+  return new Promise(res => {
+    const u = URL.createObjectURL(file);
+    const im = new Image();
+    im.onload = () => { res({ w: im.naturalWidth, h: im.naturalHeight }); URL.revokeObjectURL(u); };
+    im.onerror = () => { res(null); URL.revokeObjectURL(u); };
+    im.src = u;
+  });
+}
+
+async function uploadCoverFile(file, slot) {
+  const title = $("fTitle").value.trim() || "обложки";
+  const path = `covers/${safeFolderName(title)}/${slot}.${coverExtOf(file)}`;
+  const b64 = await new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = () => res(String(r.result).split(",")[1]);
+    r.onerror = () => rej(new Error("не удалось прочитать файл"));
+    r.readAsDataURL(file);
+  });
+  const body = { message: `Обложка (${slot === "vertical" ? "вертикальная" : "горизонтальная"}): ${title}`, content: b64, branch: CONFIG.branch };
+  const sha = await getSha(path);
+  if (sha) body.sha = sha;
+  await gh(`/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${encPath(path)}`, { method: "PUT", body: JSON.stringify(body) });
+  return path;
+}
+
+function updateCoverFiles() {
+  const p = editId ? state.projects.find(x => x.id === editId) : null;
+  const cur = {
+    horizontal: formCover.horizontal !== undefined ? formCover.horizontal : (p?.cover?.horizontal || ""),
+    vertical: formCover.vertical !== undefined ? formCover.vertical : (p?.cover?.vertical || "")
+  };
+  $("clearHCover").classList.toggle("hidden", !cur.horizontal);
+  $("clearVCover").classList.toggle("hidden", !cur.vertical);
+  $("pickHCover").textContent = cur.horizontal ? "🖼 Заменить горизонтальную обложку…" : "🖼 Горизонтальная обложка из файла…";
+  $("pickVCover").textContent = cur.vertical ? "🖼 Заменить вертикальную обложку…" : "🖼 Вертикальная обложка из файла…";
+  const aid = extractAppId($("fAppId").value);
+  $("coverFilesHint").textContent = "Файл копируется в репозиторий (папка covers/" + safeFolderName($("fTitle").value.trim() || "<игра>")
+    + ") и дальше не зависит от Steam CDN. На диске Steam обложки лежат в appcache\\librarycache\\"
+    + (aid || "<AppID игры>") + "\: вертикальная — library_600x900.jpg, горизонтальная — header.jpg.";
+}
+
+function pickCoverFile(slot) {
+  if (!state.token) { alert("Войдите как администратор (иконка 🔐 вверху справа)"); return; }
+  coverPickSlot = slot;
+  $("coverFileInput").value = "";
+  $("coverFileInput").click();
+}
+$("pickHCover").addEventListener("click", () => pickCoverFile("horizontal"));
+$("pickVCover").addEventListener("click", () => pickCoverFile("vertical"));
+$("coverFileInput").addEventListener("change", async e => {
+  const file = e.target.files && e.target.files[0];
+  const slot = coverPickSlot;
+  coverPickSlot = null;
+  if (!file || !slot) return;
+  if (file.size > 8 * 1024 * 1024) { toast("Файл больше 8 МБ — такой для обложки не нужен", "err", 5000); return; }
+  const dim = await probeImage(file);
+  if (!dim) { toast("Это не похоже на картинку", "err", 5000); return; }
+  const portrait = dim.h > dim.w;
+  if (slot === "vertical" ? !portrait : portrait) {
+    const what = slot === "vertical" ? "вертикальная (600×900)" : "горизонтальная (460×215)";
+    if (!confirm(`Похоже, выбрана не ${what} обложка — картинка ${dim.w}×${dim.h}. Всё равно использовать?`)) return;
+  }
+  const note = $("coverFilesNote");
+  note.textContent = "Загружаю обложку в репозиторий…";
+  try {
+    const path = await uploadCoverFile(file, slot);
+    formCover[slot] = path;
+    updateCoverFiles();
+    note.textContent = `Готово: ${path} — на сайте появится после сохранения (GitHub Pages обновляется около минуты).`;
+    toast("Обложка загружена в репозиторий: " + path, "ok", 5000);
+    if (slot === "horizontal") updateCoverPreview();
+  } catch (err) {
+    note.textContent = "";
+    toast("Не удалось загрузить обложку в репозиторий: " + err.message, "err", 6000);
+  }
+});
+$("clearHCover").addEventListener("click", () => { formCover.horizontal = null; updateCoverFiles(); updateCoverPreview(); });
+$("clearVCover").addEventListener("click", () => { formCover.vertical = null; updateCoverFiles(); });
+$("fTitle").addEventListener("input", updateCoverFiles);
 
 // ---------- Загрузка файлов на Яндекс.Диск и Google Drive ----------
 const GDRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
@@ -2806,6 +2930,19 @@ $("drivesClose").addEventListener("click", () => $("drivesModal").classList.add(
       // og:image («ковёр») не публикуем ни в url, ни в capsule — только настоящие обложки и миниатюры
       if (c.capsule && !/capsule_616x353\.jpg/.test(c.capsule)) cover.capsule = c.capsule;
     }
+  }
+  // обложки, загруженные с диска (covers/<игра>/…): formCover хранит изменения сессии —
+  // undefined «не трогали» (переносим из прежней карточки), null — убрали, строка — новый файл
+  const prevCover = editId ? (state.projects.find(x => x.id === editId)?.cover || {}) : {};
+  const slots = {};
+  for (const slot of ["horizontal", "vertical"]) {
+    const v = formCover[slot];
+    if (v !== undefined) slots[slot] = v || null;
+    else if (prevCover[slot]) slots[slot] = prevCover[slot];
+  }
+  if (cover || Object.values(slots).some(Boolean)) {
+    cover = cover || {};
+    for (const [slot, v] of Object.entries(slots)) if (v) cover[slot] = v;
   }
 
   let badge = null;
