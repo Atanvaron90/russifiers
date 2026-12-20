@@ -2274,7 +2274,6 @@ const setNote = html => { $("fNote").innerHTML = html || ""; };
 function effectiveCover() {
   const url = $("fCoverUrl").value.trim();
   if (url) return { url };
-  if (formCover.horizontal) return { url: formCover.horizontal };
   const aid = extractAppId($("fAppId").value);
   if (aid) {
     const info = cachedInfo(aid) || {};
@@ -2291,6 +2290,21 @@ function effectiveCover() {
 
 function updateCoverPreview() {
   const box = $("coverPreview"), img = $("covImg"), label = $("covLabel"), alts = $("covAlts");
+  const p = editId ? state.projects.find(x => x.id === editId) : null;
+
+  // Локально загруженная горизонталь — приоритет для превью.
+  // formCover.horizontal: undefined — не трогали (берём сохранённый), null — убрали, строка — новый файл.
+  const hSrc = formCover.horizontal !== undefined
+    ? formCover.horizontal
+    : (p?.cover?.horizontal || "");
+  if (hSrc) {
+    box.classList.remove("hidden");
+    alts.innerHTML = "";
+    label.textContent = "Обложка: загруженный файл (горизонтальная)";
+    setCoverCascade(img, [hSrc, phSVG("?")]);
+    return;
+  }
+
   const c = effectiveCover();
   if (!c) { box.classList.add("hidden"); return; }
   box.classList.remove("hidden");
