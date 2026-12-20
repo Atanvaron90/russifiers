@@ -1302,19 +1302,32 @@ async function tryRoute(route, proxy, appid, ms) {
   }
   return info;
 }
+
 async function fetchAppInfo(appid) {
   const cached = cachedInfo(appid);
   if (cached && cached.header) return cached;
 
-  // Приоритет: appdetails через прокси — единственный источник точного hash-URL header_image.
-  // Именно этот запрос даёт правильную обложку для новых игр (Red Rising и др.).
-  // Прямой запрос (proxy.name === "direct") не используем — CORS не пропустит.
+  // 1. Приоритет №1: jina-api (r.jina.ai) — прямой запрос к appdetails через reader.
+  //    Работает без CORS и часто быстрее прокси.
+  const jinaApiRoute = APP_ROUTES.find(r => r.name === "jina-api");
+  if (jinaApiRoute) {
+    try {
+      const info = await tryRoute(jinaApiRoute, STEAM_PROXIES[0], appid, 15000);
+      if (!info.name && cached?.name) info.name = cached.name;
+      cacheInfo(appid, info);
+      if (info.header) return info;
+    } catch (e) {
+      console.warn("jina-api не ответил:", e.message);
+    }
+  }
+
+  // 2. Приоритет №2: appdetails через все прокси (кроме direct — CORS).
   const appDetailsRoute = APP_ROUTES.find(r => r.name === "appdetails");
   if (appDetailsRoute) {
     for (const proxy of STEAM_PROXIES) {
       if (proxy.name === "direct") continue;
       try {
-        const info = await tryRoute(appDetailsRoute, proxy, appid, 10000);
+        const info = await tryRoute(appDetailsRoute, proxy, appid, 15000);
         if (!info.name && cached?.name) info.name = cached.name;
         cacheInfo(appid, info);
         if (info.header) return info;
@@ -1322,7 +1335,7 @@ async function fetchAppInfo(appid) {
     }
   }
 
-  // «только название» от сохранённого маршрута — пригодится, если картинку не даст никто
+  // 3. Если ни один приоритетный канал не дал header — идём общим сканированием.
   let fallback = null;
   const saved = localStorage.getItem(LS_APP_ROUTE);
   if (saved) {
@@ -1337,7 +1350,7 @@ async function fetchAppInfo(appid) {
         fallback = info;
       } catch (e) {
         localStorage.removeItem(LS_APP_ROUTE);
-        console.warn("Инфо по AppID: сохранённый маршрут не ответил —", APP_ROUTES[ri].name + "/" + STEAM_PROXIES[pi].name, "(", e.message, ")");
+        console.warn("Сохранённый маршрут не ответил:", e.message);
       }
     } else {
       localStorage.removeItem(LS_APP_ROUTE);
