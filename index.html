@@ -975,11 +975,17 @@ const steamTallURLs = appid => [
   `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`
 ];
 const steamHeaderURLs = appid => [
+  // Новый домен, который может отдавать header.jpg без хеша
+  `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`,
+  // Старые варианты
   `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`,
   `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`,
   `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/header.jpg`,
   `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/header.jpg`,
-  `https://cdn.steamstatic.com/steam/apps/${appid}/header.jpg`
+  `https://cdn.steamstatic.com/steam/apps/${appid}/header.jpg`,
+  // library_header.jpg как запасной вариант
+  `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_header.jpg`,
+  `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_header.jpg`
 ];
 const steamCapsuleURLs = appid => [
   `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/capsule_616x353.jpg`,
@@ -1070,12 +1076,13 @@ function fetchTimeout(url, ms = 8000, headers) {
 }
 
 const STEAM_PROXIES = [
-  { name:"direct",         wrap: u => u },
-  { name:"codetabs",       wrap: u => "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(u) },
-  { name:"allorigins",     wrap: u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u) },
+  { name:"cors-dev",  wrap: u => "https://proxy.cors.dev/" + u },
+  { name:"direct",    wrap: u => u },
+  { name:"codetabs",  wrap: u => "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(u) },
+  { name:"allorigins",wrap: u => "https://api.allorigins.win/raw?url=" + encodeURIComponent(u) },
   { name:"allorigins-get", wrap: u => "https://api.allorigins.win/get?url=" + encodeURIComponent(u), json:"contents" },
-  { name:"cors-lol",       wrap: u => "https://api.cors.lol/?url=" + encodeURIComponent(u) },
-  { name:"cors-workers",   wrap: u => "https://test.cors.workers.dev/?" + u }
+  { name:"cors-lol",  wrap: u => "https://api.cors.lol/?url=" + encodeURIComponent(u) },
+  { name:"cors-workers", wrap: u => "https://test.cors.workers.dev/?" + u }
 ];
 const failedCombos = new Set();
 
