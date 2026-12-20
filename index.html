@@ -77,16 +77,20 @@
   .search-toggle:hover { border-color:var(--accent); color:var(--text); }
   .search-toggle.on { background:var(--accent); border-color:var(--accent); color:#fff; }
   @keyframes searchSlide { from { opacity:0; transform:translateX(-10px); } to { opacity:1; transform:none; } }
-  .filter-panel, .settings-panel {
+  .filter-panel, .settings-panel, .v-panel {
     position:absolute; top:calc(100% + 8px); z-index:30;
     background:var(--card); border:1px solid var(--border); border-radius:12px;
     padding:12px; box-shadow:0 12px 30px rgba(0,0,0,.5);
     display:flex; flex-direction:column; gap:8px; align-items:stretch;
   }
   .filter-panel { left:0; right:0; }
-  .settings-panel { right:0; width:200px; }
-  .filter-panel.hidden, .settings-panel.hidden { display:none; }
-  .filter-panel .f-title, .settings-panel .f-title { width:100%; font-size:.78rem; color:var(--muted); }
+  .settings-panel, .v-panel { right:0; }
+  .settings-panel { width:200px; }
+  .v-panel { right:0; min-width:190px; flex-direction:column; align-items:stretch; }
+  .filter-panel.hidden, .settings-panel.hidden, .v-panel.hidden { display:none; }
+  .v-row { display:block; font-size:.9rem; color:var(--text); }
+  .v-row b { font-weight:700; }
+  .filter-panel .f-title, .settings-panel .f-title, .v-panel .f-title { width:100%; font-size:.78rem; color:var(--muted); }
   .f-chip {
     display:inline-flex; align-items:center; gap:6px;
     border:1px solid var(--border); border-radius:10px;
@@ -113,6 +117,31 @@
     border:1px solid var(--border); border-radius:10px;
     color:var(--text); font-size:.95rem; white-space:nowrap;
   }
+  .uv-wrap { position:relative; align-self:center; display:inline-flex; }
+  #statVisitors {
+    background:none; border:none; padding:0; cursor:default;
+    font:inherit; color:var(--text); white-space:nowrap;
+  }
+  #statVisitors:hover { color:var(--accent); }
+  #uvShort { display:none; }
+  #uvFull { display:inline; }
+  @media (max-width:640px) {
+    #uvShort { display:inline; }
+    #uvFull { display:none; }
+  }
+  @media (min-width:1140px) {
+    .uv-wrap { position:absolute; top:20px; right:20px; }
+  }
+  /* Кнопка сброса счётчика посещений — внутри панели .v-panel */
+  #uvReset {
+    width:100%; margin-top:8px; padding:6px 10px; font-size:.8rem;
+    background:none; border:1px solid var(--border); border-radius:8px;
+    color:var(--muted); cursor:pointer; font-family:inherit;
+    transition: border-color .15s, color .15s;
+  }
+  #uvReset:hover { border-color:#ff6b6b; color:#ff6b6b; }
+  #uvReset:disabled { opacity:.5; cursor:default; }
+
   .tool-btn { padding:12px 16px; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:10px; cursor:pointer; font-size:.95rem; }
   .tool-btn:hover { border-color:var(--accent); }
   .tool-btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
@@ -212,6 +241,8 @@
     }
     .gear-btn { display:inline-flex; order:2; }
     .stat-chip { order:3; margin-left:0; }
+    .uv-wrap { order:3; position:static; }
+    .v-panel { left:50%; right:auto; transform:translateX(-50%); width:max-content; max-width:calc(100vw - 24px); min-width:0; }
     #btnAdd { order:4; margin-left:0; padding:12px; font-size:.9rem; }
     #btnAdd .m-full { display:none; }
     #btnAdd .m-short { display:inline; }
@@ -251,6 +282,7 @@
   .cover-preview img { width:180px; aspect-ratio:460/215; object-fit:cover; border-radius:8px; background:var(--field); flex:none; }
   .cov-right { flex:1; min-width:0; }
 
+  /* Компактные строки для загрузки обложек из файла */
   .cover-files { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
   .cover-row {
     display:flex; align-items:center; gap:8px;
@@ -501,6 +533,17 @@
       <option value="compact">Список</option>
     </select>
     <span id="statCount" class="stat-chip" title="Всего русификаторов на сайте"></span>
+    <div class="uv-wrap admin-only">
+      <button id="statVisitors" type="button">
+        <span id="uvShort">—</span>
+        <span id="uvFull">—</span>
+      </button>
+      <div id="visitorsPanel" class="v-panel hidden" role="status">
+        <div class="v-row">Всего посетителей — <b id="uvTotal">—</b></div>
+        <div class="f-title">считаются разные браузеры за всё время: повторный визит того же человека число не увеличивает</div>
+        <button id="uvReset" type="button" title="Обнулить счётчик посещений (действие необратимо)">↺ Сбросить до 0</button>
+      </div>
+    </div>
     <button id="gearBtn" class="gear-btn" type="button" title="Настройки поиска">⚙️</button>
     <button id="btnAdd" class="tool-btn primary admin-only">
       <span class="m-full">Добавить русификатор</span><span class="m-short">Добавить</span>
@@ -1771,7 +1814,7 @@ const closeContacts = () => $("contactsModal").classList.add("hidden");
   btn.disabled = false;
 });
 
-// ---------- Счётчик переходов по ссылкам ----------
+// ---------- Счётчик переходов ----------
 const hstr = s => { let h = 5381; for (const c of s) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
 const linkKey = (p, l) => `${p.id}_${hstr(l.url)}`;
 const getDl = (p, l) => Math.max(l.dl || 0, dlCache[linkKey(p, l)] || 0);
@@ -1788,10 +1831,17 @@ async function remoteHit(key) {
     return r.ok;
   } catch (e) { return false; }
 }
+// Установка значения счётчика (используется кнопкой сброса)
+async function remoteSet(key, value = 0) {
+  try {
+    const r = await fetch(`${COUNTER_API}/set/${CONFIG.counterNS}/${key}/${value}`);
+    return r.ok;
+  } catch (e) { return false; }
+}
 
 let lastSync = 0;
-async function syncCounters() {
-  if (Date.now() - lastSync < 15000) return;
+async function syncCounters(force = false) {
+  if (!force && Date.now() - lastSync < 15000) return;
   lastSync = Date.now();
   let dirty = false;
   for (const p of state.projects)
@@ -1802,7 +1852,118 @@ async function syncCounters() {
     }
   if (dirty) saveDl();
   render();
+  // Обновить счётчики в открытом окне игры, если оно сейчас показано
+  if (openedId && !$("gameModal").classList.contains("hidden")) {
+    const p = state.projects.find(x => x.id === openedId);
+    if (p) {
+      const links = p.links || [];
+      document.querySelectorAll("#gLinks .lk").forEach((el, i) => {
+        const l = links[i];
+        if (!l) return;
+        const cnt = el.querySelector(".cnt");
+        if (cnt) cnt.textContent = "Переходов: " + getDl(p, l);
+      });
+    }
+  }
 }
+
+// ---------- Уникальные посещения (плашка видна только админу) ----------
+const LS_UV_EVER = "russifiers_uv_ever";
+const LS_UV_TOT_ACK = "russifiers_uv_total_ack";
+const LS_ADMIN_BROWSER = "russifiers_admin_browser";
+const UV_COOKIE = "russifiers_uv_ever";
+
+function getCookie(name) {
+  const m = document.cookie.match(new RegExp("(?:^|; )" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "=([^;]*)"));
+  return m ? decodeURIComponent(m[1]) : "";
+}
+function setCookie(name, value, days = 365) {
+  const exp = new Date(Date.now() + days * 86400000).toUTCString();
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${exp}; path=/; SameSite=Lax`;
+}
+
+// Помечаем браузер как админский — навсегда (localStorage + cookie).
+// С этого момента визиты с этого браузера НИКОГДА не считаются посетителями,
+// даже если админ выйдет, токен протухнет или localStorage будет очищен.
+function markAdminBrowser() {
+  try {
+    localStorage.setItem(LS_ADMIN_BROWSER, "1");
+    localStorage.setItem(LS_UV_EVER, "1");
+    setCookie(UV_COOKIE, "1");
+  } catch (e) {}
+}
+
+// hit может потеряться (сеть, лимит Abacus, блокировщик) — ставим флаг-квитанцию ДО отправки
+// и повторяем на следующих визитах, пока сервис не подтвердит (иначе «всего» занижено)
+async function countVisit() {
+  try {
+    if (state.token) { markAdminBrowser(); return; }
+    if (localStorage.getItem(LS_ADMIN_BROWSER) === "1") return;
+    const everSeen = localStorage.getItem(LS_UV_EVER) === "1" || getCookie(UV_COOKIE) === "1";
+    if (!everSeen) {
+      localStorage.setItem(LS_UV_EVER, "1");
+      localStorage.setItem(LS_UV_TOT_ACK, "1");
+      setCookie(UV_COOKIE, "1");
+    }
+    if (localStorage.getItem(LS_UV_TOT_ACK) && await remoteHit("uvTotal"))
+      localStorage.removeItem(LS_UV_TOT_ACK);
+  } catch (e) {}
+}
+async function showVisitors() {
+  const total = await remoteGet("uvTotal");
+  const fmt = v => (v == null ? "—" : v);
+  const short = $("uvShort");
+  if (short) short.textContent = fmt(total);
+  const full = $("uvFull");
+  if (full) full.textContent = "Посетители: " + fmt(total);
+  const tEl = $("uvTotal");
+  if (tEl) tEl.textContent = fmt(total);
+}
+
+// Кнопка сброса счётчика посещений до 0
+$("uvReset").addEventListener("click", async () => {
+  if (!state.token) { alert("Только для администратора"); return; }
+  if (!confirm("Сбросить счётчик посещений до 0?\n\nДействие необратимо — счётчик начнётся с нуля.")) return;
+  const btn = $("uvReset");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const lbl = btn.textContent;
+  btn.textContent = "Сброс…";
+  try {
+    const ok = await remoteSet("uvTotal", 0);
+    if (!ok) throw new Error("сервер не подтвердил сброс");
+    // Этот браузер — админский, помечаем его, чтобы после сброса он не добавил +1
+    markAdminBrowser();
+    await showVisitors();
+    toast("Счётчик посещений сброшен до 0", "ok", 3000);
+  } catch (e) {
+    toast("Не удалось сбросить счётчик: " + e.message, "err", 5000);
+  }
+  btn.disabled = false;
+  btn.textContent = lbl;
+});
+
+const uvWrap = document.querySelector(".uv-wrap");
+const uvPanel = $("visitorsPanel");
+let uvHideTimer = null;
+const uvCanHover = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+const uvOpen = () => { clearTimeout(uvHideTimer); uvPanel.classList.remove("hidden"); showVisitors(); };
+const uvClose = () => { clearTimeout(uvHideTimer); uvHideTimer = setTimeout(() => uvPanel.classList.add("hidden"), 250); };
+if (uvCanHover) {
+  uvWrap.addEventListener("mouseenter", uvOpen);
+  uvWrap.addEventListener("mouseleave", uvClose);
+  $("statVisitors").addEventListener("focus", uvOpen);
+  $("statVisitors").addEventListener("blur", uvClose);
+} else {
+  $("statVisitors").addEventListener("click", () => {
+    if (uvPanel.classList.toggle("hidden")) clearTimeout(uvHideTimer);
+    else showVisitors();
+  });
+}
+document.addEventListener("click", e => {
+  if (!e.target.closest(".uv-wrap")) { clearTimeout(uvHideTimer); uvPanel.classList.add("hidden"); }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") { clearTimeout(uvHideTimer); uvPanel.classList.add("hidden"); } });
 
 // ---------- Сортировка ----------
 const SORTS = {
@@ -2107,6 +2268,7 @@ function openGame(id) {
       </div>`);
   });
   $("gameModal").classList.remove("hidden");
+  syncCounters(); // подтянуть актуальные счётчики с сервера
 }
 
  $("gLinks").addEventListener("click", e => {
@@ -2137,6 +2299,7 @@ function openGame(id) {
 // ---------- Вход администратора ----------
 function setAdmin(on) {
   document.body.classList.toggle("admin", on);
+  if (on) markAdminBrowser();
   const t = on && state.user ? "Вошли как " + state.user + " — нажмите, чтобы выйти" : "";
   for (const el of [$("siteLogo"), $("logoFallback")])
     t ? (el.title = t) : el.removeAttribute("title");
@@ -2167,6 +2330,7 @@ $("logoFallback").addEventListener("click", authClick);
     $("loginModal").classList.add("hidden");
     $("tokenInput").value = "";
     autoHealCovers();
+    showVisitors();
   } catch (e) {
     state.token = old;
     alert("GitHub не принял токен: " + e.message);
@@ -2182,6 +2346,8 @@ let titlePick = null, lastFound = [], titleAuto = false;
 
 const setNote = html => { $("fNote").innerHTML = html || ""; };
 
+// Локальный файл репозитория (covers/...) — это НЕ «ссылка на картинку», а слот formCover.horizontal.
+// effectiveCover возвращает API-обложку или titlePick; загруженный файл добавляется в save-обработчике.
 function effectiveCover() {
   const url = $("fCoverUrl").value.trim();
   if (url && !/^covers\//.test(url)) return { url };
@@ -2203,6 +2369,7 @@ function updateCoverPreview() {
   const box = $("coverPreview"), img = $("covImg"), label = $("covLabel"), alts = $("covAlts");
   const p = editId ? state.projects.find(x => x.id === editId) : null;
 
+  // Локально загруженная горизонталь — приоритет для превью
   const hSrc = formCover.horizontal !== undefined
     ? formCover.horizontal
     : (p?.cover?.horizontal || "");
@@ -2404,6 +2571,7 @@ function openForm(id = null) {
   $("fSave").textContent = p ? "Сохранить" : "Опубликовать";
   $("fAppId").value = p?.cover?.appid ? String(p.cover.appid) : "";
   $("fTitle").value = p ? p.title : "";
+  // локальный файл covers/... в поле «Ссылка на картинку» не подставляем — он живёт в слоте horizontal
   $("fCoverUrl").value = (p?.cover?.url && !p.cover.appid && !/^covers\//.test(p.cover.url)) ? p.cover.url : "";
   const b = p?.badge;
   $("fBadgeOn").checked = !!b;
@@ -2589,6 +2757,7 @@ $("clearVCover").addEventListener("click", () => {
 $("fTitle").addEventListener("input", updateCoverFiles);
 $("fAppId").addEventListener("input", updateCoverFiles);
 
+// Drag&drop: перетащить файл из проводника прямо на строку слота
 document.querySelectorAll(".cover-row").forEach(row => {
   const slot = row.dataset.slot;
   row.addEventListener("dragover", e => {
@@ -3004,6 +3173,7 @@ function banner(text) {
   try { await loadData(); }
   catch (e) { banner("Не удалось загрузить данные из репозитория: " + esc(e.message)); }
   initMetrica(state.metricaId || CONFIG.metricaId);
+  countVisit();
   renderSite();
   renderDonate();
   renderContacts();
@@ -3019,6 +3189,7 @@ function banner(text) {
       });
   }
   render();
+  syncCounters(true); // подтянуть актуальные счётчики переходов с сервера
 })();
 </script>
 
