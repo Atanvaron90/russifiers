@@ -494,7 +494,6 @@
     <select id="sortBy" class="m-hide" title="Сортировка">
       <option value="az">А → Я</option>
       <option value="za">Я → А</option>
-      <option value="dl">Сначала популярные</option>
       <option value="new">Сначала новые</option>
     </select>
     <select id="viewBy" class="m-hide" title="Вид списка">
@@ -523,7 +522,6 @@
           <select id="sortByM">
             <option value="az">А → Я</option>
             <option value="za">Я → А</option>
-            <option value="dl">Сначала популярные</option>
             <option value="new">Сначала новые</option>
           </select>
         </label>
@@ -972,15 +970,41 @@ function phSVG(letter) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="215"><rect width="460" height="215" fill="#232735"/><text x="50%" y="56%" font-size="84" fill="#6c5ce7" text-anchor="middle" dominant-baseline="middle" font-family="Arial">${esc(letter)}</text></svg>`;
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
-function setCoverCascade(img, urls) {
+// Самолечение обложек: у новых игр Steam раздаёт картинки только по адресам с hash-сегментом
+// (store_item_assets/steam/apps/<appid>/<hash>/header.jpg), который нельзя вычислить заранее.
+// Когда цепочка стандартных адресов исчерпана (всё 404) и есть AppID, в фоне получаем точный
+// адрес из Steam (fetchAppInfo — через прокси, с кэшем в localStorage) и подставляем картинку.
+const healTried = new Set(); // AppID, уже проверенные в этой сессии — не дёргаем повторно
+async function healCover(img, appid) {
+  appid = String(appid);
+  if (healTried.has(appid)) return;
+  healTried.add(appid);
+  try {
+    const info = await fetchAppInfo(appid);
+    if (img.isConnected && info && info.header) {
+      img.onerror = () => { img.onerror = null; }; // не нашёлся и он — остаётся заглушка
+      img.src = info.header;
+    }
+  } catch (e) { /* прокси недоступны — остаётся заглушка */ }
+}
+function setCoverCascade(img, urls, healAppId) {
   let i = 0;
-  img.onerror = () => { i++; if (i < urls.length) img.src = urls[i]; else img.onerror = null; };
+  img.onerror = () => {
+    i++;
+    if (i < urls.length) {
+      img.src = urls[i];
+      if (i === urls.length - 1) { img.onerror = null; if (healAppId) healCover(img, healAppId); }
+    } else img.onerror = null;
+  };
   img.src = urls[0];
 }
 function coverURLs(p) {
   const c = p.cover || {};
+  // Точный адрес, выученный ранее из Steam (кэш в localStorage) — сразу после стандартных путей
+  const healed = c.appid ? cachedInfo(c.appid) : null;
   const urls = [
     ...(c.appid ? steamHeaderURLs(c.appid) : []),
+    ...(healed && healed.header ? [healed.header] : []),
     c.url, c.capsule, ...(c.appid ? steamCapsuleURLs(c.appid) : []),
     phSVG((p.title[0] || "?").toUpperCase())
   ];
@@ -1618,7 +1642,6 @@ const closeContacts = () => $("contactsModal").classList.add("hidden");
 const hstr = s => { let h = 5381; for (const c of s) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return h.toString(36); };
 const linkKey = (p, l) => `${p.id}_${hstr(l.url)}`;
 const getDl = (p, l) => Math.max(l.dl || 0, dlCache[linkKey(p, l)] || 0);
-const totalDl = p => (p.links || []).reduce((s, l) => s + getDl(p, l), 0);
 async function remoteGet(key) {
   try {
     const r = await fetch(`${COUNTER_API}/get/${CONFIG.counterNS}/${key}`);
@@ -1701,7 +1724,6 @@ document.addEventListener("keydown", e => { if (e.key === "Escape") { clearTimeo
 const SORTS = {
   az:  { fn: (a, b) => a.title.localeCompare(b.title, "ru", { sensitivity: "base" }) },
   za:  { fn: (a, b) => b.title.localeCompare(a.title, "ru", { sensitivity: "base" }) },
-  dl:  { fn: (a, b) => totalDl(b) - totalDl(a) },
   new: { fn: (a, b) => (b.created || 0) - (a.created || 0) }
 };
 function currentSort() {
@@ -1829,7 +1851,7 @@ function render() {
         ${services.length ? `<div class="meta">${esc(services.join(" • "))}</div>` : ""}
       </div>`);
     if (view !== "compact")
-      setCoverCascade(grid.lastElementChild.querySelector(".cover"), coverURLs(p));
+      setCoverCascade(grid.lastElementChild.querySelector(".cover"), coverURLs(p), p.cover && p.cover.appid);
   }
 
   if (view === "compact") requestAnimationFrame(setupMarquees);
@@ -1978,7 +2000,7 @@ function openGame(id) {
   $("gDesc").textContent = p.description || "";
   $("gDesc").style.display = p.description ? "" : "none";
 
-  setCoverCascade($("gCover"), gameCoverURLs(p));
+  setCoverCascade($("gCover"), gameCoverURLs(p), p.cover && p.cover.appid);
   syncGameBody();
 
   const box = $("gLinks");
@@ -2106,7 +2128,7 @@ function updateCoverPreview() {
       ...(c.appid ? steamHeaderURLs(c.appid) : []),
       c.header, c.capsule, ...(c.appid ? steamCapsuleURLs(c.appid) : []),
       phSVG("?")
-    ]));
+    ]), c.appid);
     const explicit = $("fAppId").value.trim() || $("fCoverUrl").value.trim();
     const others = lastFound.filter(x => x.id !== String(c.appid)).slice(0, 5);
     if (!explicit && others.length) {
