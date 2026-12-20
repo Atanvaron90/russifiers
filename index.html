@@ -1790,8 +1790,8 @@ async function remoteHit(key) {
 }
 
 let lastSync = 0;
-async function syncCounters() {
-  if (Date.now() - lastSync < 15000) return;
+async function syncCounters(force = false) {
+  if (!force && Date.now() - lastSync < 15000) return;
   lastSync = Date.now();
   let dirty = false;
   for (const p of state.projects)
@@ -1802,6 +1802,19 @@ async function syncCounters() {
     }
   if (dirty) saveDl();
   render();
+  // Обновить счётчики в открытом окне игры, если оно сейчас показано
+  if (openedId && !$("gameModal").classList.contains("hidden")) {
+    const p = state.projects.find(x => x.id === openedId);
+    if (p) {
+      const links = p.links || [];
+      document.querySelectorAll("#gLinks .lk").forEach((el, i) => {
+        const l = links[i];
+        if (!l) return;
+        const cnt = el.querySelector(".cnt");
+        if (cnt) cnt.textContent = "Переходов: " + getDl(p, l);
+      });
+    }
+  }
 }
 
 // ---------- Сортировка ----------
@@ -2107,6 +2120,7 @@ function openGame(id) {
       </div>`);
   });
   $("gameModal").classList.remove("hidden");
+  syncCounters(); // подтянуть актуальные счётчики с сервера
 }
 
  $("gLinks").addEventListener("click", e => {
@@ -3019,6 +3033,7 @@ function banner(text) {
       });
   }
   render();
+  syncCounters(true); // подтянуть актуальные счётчики переходов с сервера
 })();
 </script>
 
