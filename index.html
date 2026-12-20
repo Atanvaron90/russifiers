@@ -25,6 +25,7 @@
   .title-text { display:flex; flex-direction:column; justify-content:space-between; text-align:left; position:relative; }
   .title-text h1 { font-size:2rem; margin-bottom:4px; }
   .title-text p { color:var(--muted); font-size:.92rem; }
+  /* Редактор названия: незаметная иконка рядом с текстом (только админ) */
   .title-edit {
     position:absolute; top:-2px; right:-30px;
     background:none; border:none; cursor:pointer;
@@ -49,6 +50,9 @@
     .title-edit { top:-4px; right:-4px; font-size:.85rem; }
   }
 
+  /* Вход/выход администратора — тайный клик по аватару сайта.
+     Никаких визуальных подсказок (курсор, подсветка, tooltip): для посетителей это просто логотип */
+  /* Аватар вошедшего администратора — золотая подсветка (у посетителей — фиолетовая) */
   body.admin .site-logo { border-color:#f5c542; box-shadow:0 3px 18px rgba(245,197,66,.55); }
   body.admin .logo-fallback { text-shadow:0 0 12px rgba(245,197,66,.9), 0 0 22px rgba(245,197,66,.5); }
 
@@ -118,17 +122,21 @@
     color:var(--text); font-size:.95rem; white-space:nowrap;
   }
   .uv-wrap { position:relative; align-self:center; display:inline-flex; }
+  /* Счётчик — обычная надпись без плашки (панель с пояснением — при наведении/тапе) */
   #statVisitors {
     background:none; border:none; padding:0; cursor:default;
     font:inherit; color:var(--text); white-space:nowrap;
   }
   #statVisitors:hover { color:var(--accent); }
+  /* Полный текст счётчика — на десктопе, краткий (N) — на мобильных */
   #uvShort { display:none; }
   #uvFull { display:inline; }
   @media (max-width:640px) {
     #uvShort { display:inline; }
     #uvFull { display:none; }
   }
+  /* Широкий десктоп: счётчик — в правый верхний угол сайта (прилипает к шапке);
+     порог 1140px — ниже него плашка задевала бы заголовок и карандаш редактирования */
   @media (min-width:1140px) {
     .uv-wrap { position:absolute; top:20px; right:20px; }
   }
@@ -276,6 +284,7 @@
   .retry-search { background:none; border:1px solid var(--border); color:var(--text); border-radius:6px; padding:2px 10px; cursor:pointer; font-size:.8rem; margin-left:6px; }
   .retry-search:hover { border-color:var(--accent); color:#a99cf5; }
 
+  /* Загрузка файлов на диски (в форме добавления) */
   .up-block { border:1px dashed var(--border); border-radius:10px; padding:12px; margin-top:12px; }
   .up-block > summary { cursor:pointer; user-select:none; }
   .up-head { display:flex; justify-content:space-between; align-items:center; font-size:.82rem; color:var(--muted); list-style:none; }
@@ -322,6 +331,8 @@
   .dn-row .ver-del, .ct-row .ver-del { grid-column:4; grid-row:1; justify-self:center; padding:8px; }
   .dn-row .ver-del:hover, .ct-row .ver-del:hover { color:#ff6b6b; }
 
+  /* Плашки донатов и контактов: донаты слева, контакты справа (десктоп);
+     обе в потоке под сеткой на мобильных */
   .donate, .contacts { max-width:1000px; margin:0 auto 34px; padding:0 20px; }
   .donate-box, .contacts-box {
     position:relative;
@@ -366,7 +377,7 @@
     .contacts {
       position: fixed;
       top: 152px;
-      right: calc(50vw - 824px);
+      right: calc(50vw - 824px);   /* зеркально донатам — правый край */
       left: auto;
       width: 300px;
       max-width: none;
@@ -394,6 +405,8 @@
   .g-cover-link img { transition:filter .15s; }
   .g-cover-link.no-link { pointer-events:none; }
   .g-cover { width:100%; height:auto; max-height:82vh; object-fit:contain; background:var(--field); }
+  /* горизонтальная обложка в вертикальном слоте (новые игры без hash-вертикали в открытых API):
+     слот держит пропорцию 600x900, подложка — та же картинка, размытая и растянутая */
   .g-cover-link.wide-cover { aspect-ratio:600/900; }
   .g-cover-link.wide-cover::before {
     content:""; position:absolute; inset:0; z-index:0;
@@ -584,7 +597,8 @@
   </div>
 </div>
 
-<!-- Форма добавления / редактирования -->
+<!-- Форма добавления / редактирования.
+     Закрывается ТОЛЬКО кнопкой «Отмена» или после успешного сохранения. -->
 <div id="formModal" class="overlay hidden">
   <div class="modal">
     <h2 id="formModalTitle">Добавление русификатора</h2>
@@ -655,7 +669,7 @@
   </div>
 </div>
 
-<!-- Подключение дисков -->
+<!-- Подключение дисков для загрузки файлов (только для админа) -->
 <div id="drivesModal" class="overlay hidden">
   <div class="modal">
     <h2>Подключение дисков</h2>
@@ -675,7 +689,7 @@
   </div>
 </div>
 
-<!-- Настройки сайта -->
+<!-- Настройки сайта: название, слоган, ключ Яндекс.Метрики (только для админа) -->
 <div id="titleModal" class="overlay hidden">
   <div class="modal">
     <h2>Настройки сайта</h2>
@@ -693,7 +707,8 @@
   </div>
 </div>
 
-<!-- Редактор блока донатов -->
+<!-- Редактор блока донатов (только для админа).
+     Закрывается ТОЛЬКО кнопкой «Отмена» или после успешного сохранения. -->
 <div id="donateModal" class="overlay hidden">
   <div class="modal">
     <h2>Блок донатов</h2>
@@ -712,7 +727,8 @@
   </div>
 </div>
 
-<!-- Редактор блока контактов -->
+<!-- Редактор блока контактов (только для админа).
+     Закрывается ТОЛЬКО кнопкой «Отмена» или после успешного сохранения. -->
 <div id="contactsModal" class="overlay hidden">
   <div class="modal">
     <h2>Блок контактов</h2>
@@ -751,20 +767,29 @@ const CONFIG = {
   owner: "ВАШ_НИК_GITHUB",
   repo: "russifiers",
   branch: "main",
-  dataFile: "data.json",
+  dataFile: "data.json",        // ЕДИНЫЙ файл данных: каталог + название/слоган + донаты + контакты
+  // Файлы ниже нужны только для чтения старой структуры при переходе;
+  // после первого сохранения через ✏️ всё пишется в data.json, и их можно удалить из репозитория.
   donateFile: "donate.json",
   contactsFile: "contacts.json",
   siteFile: "site.json",
-  counterNS: "my-russifiers-site",
-  metricaId: "",
-  gdriveClientId: "",
-  yandexFolder: "Русификаторы"
+  counterNS: "my-russifiers-site", // УНИКАЛЬНОЕ имя для счётчиков!
+  metricaId: "",                 // номер счётчика Яндекс.Метрики (metrica.yandex.ru) — пусто = выключено
+  // —— Загрузка файлов на диски через форму (необязательно) ——
+  gdriveClientId: "",            // OAuth Client ID из Google Cloud Console (...apps.googleusercontent.com)
+  yandexFolder: "Русификаторы"   // имя папки на обоих дисках — создаётся автоматически
 };
 const COUNTER_API = "https://abacus.jasoncameron.dev";
 
+// ==== СЧЁТЧИК ПОСЕЩЕНИЙ (Яндекс.Метрика) ====
+// Ключ задаётся админом прямо на сайте (✏️ у названия → «Настройки сайта») и хранится
+// в общем data.json — обновления index.html его больше не затирают; CONFIG.metricaId — запасной вариант.
+// Статистика: уникальные посетители (новые/вернувшиеся), визиты, переходы по внешним ссылкам
+// (все ссылки на диски считаются сами), источники, карта кликов.
+// Счётчик невидим для посетителей, панель статистики — только у вас (вход по Яндекс-аккаунту).
 function initMetrica(rawId) {
   const id = parseInt(String(rawId || "").trim(), 10);
-  if (!id || window.__ymId === id) return;
+  if (!id || window.__ymId === id) return; // без ключа — выключено; повторный init с тем же № — пусто
   window.__ymId = id;
   window.ym = window.ym || function () { (window.ym.a = window.ym.a || []).push(arguments); };
   window.ym.l = 1 * new Date();
@@ -775,6 +800,7 @@ function initMetrica(rawId) {
   document.head.appendChild(m);
 }
 
+// ==== БЛОК ДОНАТОВ ПО УМОЛЧАНИЮ (до первого сохранения через ✏️) ====
 const DONATE_DEFAULT = {
   title: "☕ Поддержать автора",
   text: "Все русификаторы бесплатны. Если перевод оказался полезен, можно поблагодарить донатом.",
@@ -785,6 +811,7 @@ const DONATE_DEFAULT = {
   ]
 };
 
+// ==== БЛОК КОНТАКТОВ ПО УМОЛЧАНИЮ (до первого сохранения через ✏️) ====
 const CONTACTS_DEFAULT = {
   title: "💬 Связь со мной",
   text: "Вопросы, предложения и сообщения о багах — в Telegram-канале.",
@@ -793,10 +820,12 @@ const CONTACTS_DEFAULT = {
   ]
 };
 
+// ==== НАЗВАНИЕ И СЛОГАН ПО УМОЛЧАНИЮ (до первого сохранения через ✏️) ====
 const SITE_DEFAULT = {
   name: "Русификаторы от Atanvaron",
   slogan: "Перевод и адаптация цифровых настолок, и не только..."
 };
+// ============================================================
 
 if (location.hostname.endsWith(".github.io")) {
   CONFIG.owner = location.hostname.split(".")[0];
@@ -813,6 +842,7 @@ const LS_VIEW = "russifiers_view";
 const LS_FILTER = "russifiers_filter";
 const LS_STEAM_COMBO = "russifiers_steam_combo";
 const LS_APP_ROUTE = "russifiers_app_route";
+// v3: в v2 у новых игр мог закэшироваться og:image (capsule_616x353) вместо header.jpg — не переиспользуем
 const LS_APPNAMES = "russifiers_appnames_v3";
 
 const isNarrowScreen = () => window.matchMedia("(max-width: 640px)").matches;
@@ -944,18 +974,12 @@ const steamTallURLs = appid => [
   `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`,
   `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`
 ];
-// FIX #1: добавлены варианты library_header.jpg (920×430, тот же горизонтальный формат) —
-// для новых игр, у которых header.jpg отсутствует, но library_header.jpg доступен без хеша
 const steamHeaderURLs = appid => [
-  // стандартный header.jpg (460×215) — точный формат слота карточки
   `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`,
   `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`,
   `https://cdn.cloudflare.steamstatic.com/steam/apps/${appid}/header.jpg`,
   `https://cdn.akamai.steamstatic.com/steam/apps/${appid}/header.jpg`,
-  `https://cdn.steamstatic.com/steam/apps/${appid}/header.jpg`,
-  // library_header.jpg (920×430) — тот же горизонтальный формат, запасной вариант для новых игр
-  `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_header.jpg`,
-  `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_header.jpg`
+  `https://cdn.steamstatic.com/steam/apps/${appid}/header.jpg`
 ];
 const steamCapsuleURLs = appid => [
   `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/capsule_616x353.jpg`,
@@ -967,10 +991,11 @@ function phSVG(letter) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="215"><rect width="460" height="215" fill="#232735"/><text x="50%" y="56%" font-size="84" fill="#6c5ce7" text-anchor="middle" dominant-baseline="middle" font-family="Arial">${esc(letter)}</text></svg>`;
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
-const healTried = new Set();
-// FIX #2: при полном провале fetchAppInfo (нет ни имени, ни обложки) снимаем блокировку,
-// чтобы при следующем рендере попробовать снова. При частичном успехе (название есть, обложки нет)
-// оставляем в healTried — игра существует, просто обложка недоступна.
+// Самолечение обложек: у новых игр Steam раздаёт картинки только по адресам с hash-сегментом
+// (store_item_assets/steam/apps/<appid>/<hash>/header.jpg), который нельзя вычислить заранее.
+// Когда цепочка стандартных адресов исчерпана (всё 404) и есть AppID, в фоне получаем точный
+// адрес из Steam (fetchAppInfo — через прокси, с кэшем в localStorage) и подставляем картинку.
+const healTried = new Set(); // AppID, уже проверенные в этой сессии — не дёргаем повторно
 async function healCover(img, appid) {
   appid = String(appid);
   if (healTried.has(appid)) return;
@@ -978,15 +1003,10 @@ async function healCover(img, appid) {
   try {
     const info = await fetchAppInfo(appid);
     if (img.isConnected && info && info.header) {
-      img.onerror = () => { img.onerror = null; };
+      img.onerror = () => { img.onerror = null; }; // не нашёлся и он — остаётся заглушка
       img.src = info.header;
-      return;
     }
-    // Нет обложки — если fetch совсем не дал данных (нет даже имени), разрешаем повтор
-    if (!info || !info.name) healTried.delete(appid);
-  } catch (e) {
-    healTried.delete(appid);
-  }
+  } catch (e) { /* прокси недоступны — остаётся заглушка */ }
 }
 function setCoverCascade(img, urls, healAppId) {
   let i = 0;
@@ -1001,12 +1021,15 @@ function setCoverCascade(img, urls, healAppId) {
 }
 function coverURLs(p) {
   const c = p.cover || {};
+  // Точный адрес, выученный ранее из Steam (кэш в localStorage) — сразу после стандартных путей
   const healed = c.appid ? cachedInfo(c.appid) : null;
+  // если в data.json затесался og:image (capsule_616x353, «ковёр»), перед ним пробуем миниатюру
+  // с правильным артом из кэша/карточки — сам «ковёр» остаётся последней запаской перед заглушкой
   const ogUrl = /capsule_616x353\.jpg/.test(c.url || "");
   const tiny = healed && healed.capsule && !/capsule_616x353\.jpg/.test(healed.capsule) ? healed.capsule : "";
   const urls = [
-    ...(c.horizontal ? [c.horizontal] : []),
-    ...(healed && healed.header ? [healed.header] : []),
+    ...(c.horizontal ? [c.horizontal] : []), // загруженная с диска — явный выбор, над всеми автоподстановками
+    ...(healed && healed.header ? [healed.header] : []), // точный hash-адрес — первым
     ...(c.appid ? steamHeaderURLs(c.appid) : []),
     ...(ogUrl && tiny ? [tiny] : []),
     ...(ogUrl && c.capsule && !/capsule_616x353\.jpg/.test(c.capsule) ? [c.capsule] : []),
@@ -1018,7 +1041,7 @@ function coverURLs(p) {
 function gameCoverURLs(p) {
   const c = p.cover || {};
   const urls = [];
-  if (!isNarrowScreen() && c.vertical) urls.push(c.vertical);
+  if (!isNarrowScreen() && c.vertical) urls.push(c.vertical); // загруженная с диска — первым
   if (!isNarrowScreen() && c.appid) urls.push(...steamTallURLs(c.appid));
   urls.push(...coverURLs(p));
   return dedupe(urls);
@@ -1101,14 +1124,19 @@ async function steamSearch(term) {
   return anyAnswered ? [] : null;
 }
 
+// Страницы-заглушки (бан Steam или прокси за датацентровый IP, Cloudflare-челлендж) отдают HTML
+// с такими заголовками: раньше такой «титул» принимался за название игры («Access Denied»),
+// попадал в кэш и в форму. Такие строки считаем признаком страницы-ошибки, а не названия.
 const BAD_PAGE_RE = /^\s*(access denied|доступ (закрыт|запрещ[её]н|ограничен)|forbidden|запрещ[её]но|ошибка|проверьте|just a moment|attention required|please wait|blocked|you don'?t have permission|page not found|error 4\d\d|error:|html convert error|error in converting)/i;
 const appInfoCache = (() => {
   let v = {};
   try { v = JSON.parse(localStorage.getItem(LS_APPNAMES)) || {}; } catch (e) { v = {}; }
+  // чистим кэш от «названий» со страниц-заглушек, попавших туда до проверки
   let dirty = false;
   for (const k of Object.keys(v)) {
     const e = v[k];
     if (e && typeof e === "object" && e.header && /capsule_616x353\.jpg/.test(e.header)) {
+      // в старых версиях og:image (capsule_616x353) закэшировался как header — «ковёр» вместо обложки
       v[k] = { ...e, header: "", capsule: e.capsule || e.header };
       dirty = true;
     }
@@ -1118,13 +1146,17 @@ const appInfoCache = (() => {
   if (dirty) { try { localStorage.setItem(LS_APPNAMES, JSON.stringify(v)); } catch (e) {} }
   return v;
 })();
+// og:image (capsule_616x353) никогда не считается header-обложкой: пропорция «выше» слота сайта,
+// карточка превращается в «ковёр» (Red Rising). Такой адрес живёт только в capsule (миниатюра-запаска)
 const demoteOg = info => (info && typeof info === "object" && info.header && /capsule_616x353\.jpg/.test(info.header))
   ? { ...info, header: "", capsule: info.capsule || info.header }
   : info;
 function cacheInfo(id, infoRaw) {
-  let info = demoteOg(infoRaw);
-  if (info && info.name && BAD_PAGE_RE.test(info.name)) info = { ...info, name: "" };
-  const old = demoteOg(appInfoCache[id]);
+  let info = demoteOg(infoRaw); // capsule_616x353 в поле header не допускаем даже в кэш
+  if (info && info.name && BAD_PAGE_RE.test(info.name)) info = { ...info, name: "" }; // мусор не кэшируем
+  // парциальные ответы (только название / только картинка) не должны стирать данные друг друга:
+  // иначе самолечение, получив «название без обложки», затирает миниатюру, найденную поиском
+  const old = demoteOg(appInfoCache[id]); // старый og:image-header тоже не возвращаем в оборот
   if (info) {
     if (typeof old === "string") { if (!info.name) info.name = old; }
     else if (old) {
@@ -1142,13 +1174,16 @@ function cachedInfo(id) {
   const v = appInfoCache[id];
   if (!v) return null;
   if (typeof v === "string") return { name: v, header: "", capsule: "" };
-  return demoteOg(v);
+  return demoteOg(v); // подстраховка: og:image в поле header не отдаём даже из кэша
 }
 const APP_ROUTES = [
+  // r.jina.ai с x-return-format: html возвращает исходный HTML мимо своего конвертера в markdown
+  // (конвертер сейчас падает на страницах Steam: «Html Convert Error»); og:image хранит hash-адрес
   { name:"jina-html", directOnly: true,
     url: id => `https://r.jina.ai/https://store.steampowered.com/app/${id}/`,
     headers: { "x-return-format": "html" },
     html: true },
+  // тот же reader как транспорт до JSON appdetails — даёт и header_image, и capsule_imagev5
   { name:"jina-api", directOnly: true,
     url: id => "https://r.jina.ai/" + encodeURIComponent(`https://store.steampowered.com/api/appdetails?appids=${id}&cc=US&l=russian`),
     headers: { "x-return-format": "html" },
@@ -1166,6 +1201,7 @@ const APP_ROUTES = [
     parse: j => {
       const d = j && j.data;
       if (!d || !(d.image && d.image.url)) return null;
+      // og:image microlink — capsule_616x353 («ковёр»): в header не попадает, идёт в capsule
       return { name: cleanTitle(String(d.title || "").replace(/\s*\|\s*Steam\s*$/i, "")) || "",
                header: "", capsule: String(d.image.url).replace(/^http:/, "https:") };
     } },
@@ -1183,16 +1219,18 @@ const APP_ROUTES = [
     } },
   { name:"steamspy", url: id => `https://steamspy.com/api.php?request=appdetails&appid=${id}`,
     parse: j => (j && j.name) ? { name: String(j.name), header: "", capsule: "" } : null },
-  // FIX #4: расширен regex — ловим и library_header.jpg (новый горизонтальный формат)
   { name:"jina", url: id => `https://r.jina.ai/https://store.steampowered.com/app/${id}/`,
     text: (t, id) => {
       const m = t.match(/^Title:\s*(.+?)\s*$/m);
-      const im = t.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/store_item_assets/steam/apps/" + id + "/[0-9a-f]{10,}/(?:library_)?header\\.jpg", "i"));
+      const im = t.match(new RegExp("https://shared\\.[a-z]+\\.steamstatic\\.com/store_item_assets/steam/apps/" + id + "/[0-9a-f]{10,}/header\\.jpg", "i"));
       const name = m ? (cleanTitle(m[1].replace(/\s*\|\s*Steam\s*$/i, "")) || "") : "";
       if (!name && !im) return null;
       return { name, header: im ? im[0].replace(/^http:/, "https:") : "", capsule: "" };
     } },
   { name:"htmlpage", url: id => `https://store.steampowered.com/app/${id}/?l=russian`, html: true },
+  // Wayback Machine — независимый CORS-канал: архив страницы магазина содержит og:image и
+  // настоящий header.jpg (префикс web.archive.org не мешает: регулярка ловит подстроку исходного
+  // URL). Снимок может устареть — каскад проверит загрузкой и уйдёт дальше, если адрес умер
   { name:"wayback", directOnly: true,
     url: id => `https://web.archive.org/web/2/https://store.steampowered.com/app/${id}/`,
     html: true }
@@ -1202,7 +1240,7 @@ function cleanTitle(raw) {
   t = t.replace(/^Save \d+% on\s+/i, "")
        .replace(/^(Купить|Сохранить \d+% на|Скидка \d+% на|Сэкономьте \d+% (?:при покупке|на)|Экономия \d+% (?:при покупке|на))\s+/i, "");
   t = t.replace(/\s+(on Steam|в Steam)$/i, "");
-  if (!t || BAD_PAGE_RE.test(t)) return null;
+  if (!t || BAD_PAGE_RE.test(t)) return null; // страница-заглушка — не название игры
   return t;
 }
 function parseOgTitle(html) {
@@ -1211,15 +1249,17 @@ function parseOgTitle(html) {
   if (!m) return null;
   return cleanTitle(m[1]);
 }
-// FIX #3: расширен regex — ловим и hash-путь с library_header.jpg, и классический /steam/apps/.../library_header.jpg
 function parseOg(html, id) {
   const im = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i);
+  // og:image у Steam — capsule_616x353 («ковёр», пропорция выше слота сайта): в header ему не место.
+  // Настоящий header.jpg 460x215 есть в HTML страницы: у новых игр — с hash-сегментом, у старых — классический путь
   let header = "";
   if (id) {
-    const hm = html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/store_item_assets/steam/apps/" + id + "/[0-9a-f]{10,}/(?:library_)?header\\.jpg", "i"))
-            || html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/steam/apps/" + id + "/(?:library_)?header\\.jpg", "i"));
+    const hm = html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/store_item_assets/steam/apps/" + id + "/[0-9a-f]{10,}/header\\.jpg", "i"))
+            || html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/steam/apps/" + id + "/header\\.jpg", "i"));
     if (hm) header = hm[0];
   }
+  // og:image остаётся признаком живой страницы (заглушки его не имеют) и запасной картинкой
   return { name: parseOgTitle(html) || "", header, capsule: im ? im[1].replace(/^http:/, "https:") : "" };
 }
 async function tryRoute(route, proxy, appid, ms) {
@@ -1232,8 +1272,10 @@ async function tryRoute(route, proxy, appid, ms) {
   let info;
   if (route.html) {
     info = parseOg(text, appid);
+    // настоящая карточка Steam всегда имеет og:image; страницы-заглушки («Access Denied»,
+    // Cloudflare-челлендж, «недоступно в регионе») — нет: без картинки маршрут не считается ответившим
     if (!info.header && !info.capsule) throw new Error("og:image не найден — страница-заглушка?");
-    if (!info.name) throw new Error("og:title не найден");
+    if (!info.name) throw new Error("og:title не найден"); // настоящая страница имеет оба тега
   } else if (route.text) {
     info = route.text(text, appid);
     if (!info || (!info.name && !info.header)) throw new Error("данные не найдены в тексте страницы");
@@ -1248,10 +1290,13 @@ async function fetchAppInfo(appid) {
   const cached = cachedInfo(appid);
   if (cached && cached.header) return cached;
 
+  // «только название» от сохранённого маршрута — пригодится, если картинку не даст никто
   let fallback = null;
   const saved = localStorage.getItem(LS_APP_ROUTE);
   if (saved) {
     const [ri, pi] = saved.split(":").map(Number);
+    // directOnly-маршруты имеют смысл только напрямую; состав маршрутов менялся —
+    // устаревшую пару не используем и сбрасываем, чтобы скан выбрал живую заново
     const okPair = APP_ROUTES[ri] && STEAM_PROXIES[pi] && !(APP_ROUTES[ri].directOnly && STEAM_PROXIES[pi].name !== "direct");
     if (okPair) {
       try {
@@ -1259,7 +1304,7 @@ async function fetchAppInfo(appid) {
         if (!info.name && cached?.name) info.name = cached.name;
         cacheInfo(appid, info);
         if (info.header) return info;
-        fallback = info;
+        fallback = info; // без картинки не останавливаемся — скан попробует остальные источники
       } catch (e) {
         localStorage.removeItem(LS_APP_ROUTE);
         console.warn("Инфо по AppID: сохранённый маршрут не ответил —", APP_ROUTES[ri].name + "/" + STEAM_PROXIES[pi].name, "(", e.message, ")");
@@ -1282,7 +1327,7 @@ async function scanAppInfo(appid) {
     for (let ri = 0; ri < APP_ROUTES.length; ri++) {
       const route = APP_ROUTES[ri], proxy = STEAM_PROXIES[pi];
       if (route.html && proxy.name === "direct" && !route.directOnly) continue;
-      if (route.directOnly && proxy.name !== "direct") continue;
+      if (route.directOnly && proxy.name !== "direct") continue; // CORS-API и reader работают напрямую
       tasks.push(
         tryRoute(route, proxy, appid, 20000)
           .then(info => {
@@ -1299,14 +1344,13 @@ async function scanAppInfo(appid) {
   try {
     info = await Promise.any(tasks);
   } catch (e) { info = null; }
-  // FIX #5: увеличено ожидание «с обложкой» с 6 до 12 секунд — успевают ответить медленные
-  // прокси-appdetails (codetabs, allorigins) и jina-api (у которых точный hash-URL header_image).
-  // Это ключевой фикс для Red Rising и других новых игр Steam.
+  // быстрые маршруты вроде steamspy дают только название; обложка важнее —
+  // даём остальным источникам ещё 6 секунд, чтобы успел ответить хотя бы один с картинкой
   if (info && !info.header) {
     const withHeader = tasks.map(t => t.then(x => { if (!x.header) throw new Error("только название"); return x; }));
     const better = await Promise.race([
       Promise.any(withHeader).catch(() => null),
-      new Promise(r => setTimeout(() => r(null), 12000))
+      new Promise(r => setTimeout(() => r(null), 6000))
     ]);
     if (better && better.header) info = better;
   }
@@ -1335,6 +1379,8 @@ function migrate(p) {
   if (p.stale && !p.badge) p.badge = { ...BADGE_DEFAULT };
   delete p.stale;
   if (p.badge && !p.badge.text) delete p.badge;
+  // карточка, опубликованная с готовым URL steam/apps/<id>/… без AppID: восстанавливаем AppID,
+  // иначе обложку не вылечить (steamHeaderURLs и fetchAppInfo недоступны) — «ковёр» навсегда
   if (p.cover && p.cover.url && !p.cover.appid) {
     const m = String(p.cover.url).match(/steam\/apps\/(\d{2,10})\//);
     if (m) p.cover.appid = m[1];
@@ -1359,11 +1405,13 @@ function utf8B64(str) {
 }
 async function getSha(file) {
   try {
-    const j = await gh(`/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${encPath(file)}?ref=${CONFIG.branch}`);
+    // cache-buster: без него браузер может вернуть закэшированный SHA (GitHub отдаёт
+    // Cache-Control: private, max-age=60), и PUT с этим SHA снова упадёт с 409
+    const j = await gh(`/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${encPath(file)}?ref=${CONFIG.branch}&_=${Date.now()}`);
     return j.sha;
   } catch (e) { return null; }
 }
-async function putJson(file, obj, message, retried = false) {
+async function putJson(file, obj, message, retried = 0) {
   const body = { message, content: utf8B64(JSON.stringify(obj, null, 2)), branch: CONFIG.branch };
   const cached =
     file === CONFIG.dataFile ? state.dataSha :
@@ -1380,16 +1428,20 @@ async function putJson(file, obj, message, retried = false) {
     else if (file === CONFIG.contactsFile) state.contactsSha = res.content.sha;
     else state.siteSha = res.content.sha;
   } catch (e) {
-    if (!retried && /42[02]|409/.test(e.message)) {
+    // До двух ретраев с нарастающей паузой: GitHub иногда отдаёт свежий SHA с задержкой
+    // (несколько быстрых сохранений подряд) — пауза даёт ему «устояться»
+    if (retried < 2 && /42[02]|409/.test(e.message)) {
       if (file === CONFIG.dataFile) state.dataSha = null;
       else if (file === CONFIG.donateFile) state.donateSha = null;
       else if (file === CONFIG.contactsFile) state.contactsSha = null;
       else state.siteSha = null;
-      return putJson(file, obj, message, true);
+      await new Promise(r => setTimeout(r, 600 * (retried + 1)));
+      return putJson(file, obj, message, retried + 1);
     }
     throw e;
   }
 }
+// ---------- Единый файл данных: data.json = { name, slogan, metricaId, donate, contacts, projects } ----------
 const mergedData = () => ({
   name: state.site?.name || SITE_DEFAULT.name,
   slogan: state.site?.slogan || SITE_DEFAULT.slogan,
@@ -1400,8 +1452,11 @@ const mergedData = () => ({
 });
 const writeData = message => putJson(CONFIG.dataFile, mergedData(), message);
 
+// Чтение файла из репозитория с резервными источниками: raw.githubusercontent.com →
+// тот же файл на самом сайте (GitHub Pages) → jsDelivr CDN. Если провайдер/DPI или сбой
+// GitHub подменяют raw HTML-страницей — данные всё равно загрузятся с другого источника.
 const hostOf = u => { try { return new URL(u).host; } catch (e) { return u; } };
-let repoSrc = 0;
+let repoSrc = 0; // рабочий источник запоминается на время сессии
 async function fetchRepoFile(file) {
   const build = [
     f => `https://raw.githubusercontent.com/${CONFIG.owner}/${CONFIG.repo}/${CONFIG.branch}/${f}?t=${Date.now()}`,
@@ -1429,12 +1484,14 @@ async function fetchRepoFile(file) {
 }
 
 async function loadData() {
+  // Дефолты — пока файлы не загружены (или их нет)
   state.site = { ...SITE_DEFAULT };
   state.donate = DONATE_DEFAULT;
   state.contacts = CONTACTS_DEFAULT;
   state.metricaId = String(CONFIG.metricaId || "").trim();
   const res = await fetchRepoFile(CONFIG.dataFile);
   if (res.notFound) {
+    // data.json ещё не создан — читаем старые отдельные файлы (переходный период)
     state.projects = []; state.dataSha = null;
     await loadSite(); await loadDonate(); await loadContacts();
     return;
@@ -1443,12 +1500,14 @@ async function loadData() {
   try { data = JSON.parse(res.text); }
   catch (e) { throw new Error("data.json в репозитории повреждён (это не JSON)"); }
   if (Array.isArray(data)) {
+    // Старый формат: в data.json только каталог, остальное — в отдельных файлах
     state.projects = data.filter(p => p && p.title).map(migrate);
     state.dataSha = null;
     await loadSite(); await loadDonate(); await loadContacts();
     return;
   }
   if (!data || typeof data !== "object") throw new Error("data.json имеет неверный формат");
+  // Новый объединённый формат — все данные в одном файле
   if (typeof data.name === "string" || typeof data.slogan === "string")
     state.site = { name: data.name ?? SITE_DEFAULT.name, slogan: data.slogan ?? SITE_DEFAULT.slogan };
   if (data.donate && typeof data.donate === "object" && Array.isArray(data.donate.methods)) state.donate = data.donate;
@@ -1458,6 +1517,7 @@ async function loadData() {
   state.dataSha = null;
 }
 
+// ---------- Название и слоган сайта ----------
 async function loadSite() {
   try {
     const res = await fetchRepoFile(CONFIG.siteFile);
@@ -1488,14 +1548,14 @@ function renderSite() {
   if (!state.token) { alert("Войдите как администратор (иконка 🔐 вверху справа)"); return; }
   const name = $("tName").value.trim() || SITE_DEFAULT.name;
   const slogan = $("tSlogan").value.trim() || SITE_DEFAULT.slogan;
-  const metrica = $("tMetrica").value.trim().replace(/\D/g, "");
+  const metrica = $("tMetrica").value.trim().replace(/\D/g, ""); // только цифры номера
   btn.disabled = true;
   try {
     state.site = { name, slogan };
     state.metricaId = metrica;
     await putJson(CONFIG.dataFile, mergedData(), "Обновлены настройки сайта");
     renderSite();
-    initMetrica(state.metricaId);
+    initMetrica(state.metricaId); // новый номер начинает собирать статистику сразу
     $("titleModal").classList.add("hidden");
     toast("Настройки сайта обновлены", "ok", 4000);
   } catch (e) {
@@ -1513,6 +1573,8 @@ const isConstructedUrl = (p) => {
 };
 async function autoHealCovers() {
   if (!state.token) return;
+  // обложки, попавшие в карточку из og:image (capsule_616x353), заменяем на header.jpg из Steam;
+  // «ковёр» мог попасть и в cover.url, и в cover.capsule — лечим оба поля
   const isOgCover = p => /capsule_616x353\.jpg/.test(p.cover?.url || "") || /capsule_616x353\.jpg/.test(p.cover?.capsule || "");
   const need = state.projects.filter(p =>
     p.cover?.appid && !autoHealTried.has(p.cover.appid) &&
@@ -1525,10 +1587,13 @@ async function autoHealCovers() {
       const info = await fetchAppInfo(p.cover.appid);
       if (info?.header && info.header !== p.cover.url) {
         p.cover.url = info.header;
+        // og:image («ковёр») обратно в data.json не пишем — только настоящие обложки/миниатюры;
+        // старый «ковёр» из cover.capsule тоже вычищаем
         if (info.capsule && !/capsule_616x353\.jpg/.test(info.capsule)) p.cover.capsule = info.capsule;
         else if (p.cover.capsule && /capsule_616x353\.jpg/.test(p.cover.capsule)) delete p.cover.capsule;
         fixed++;
       } else if (info?.header && info.header === p.cover.url && isOgCover(p)) {
+        // адрес уже верный, но «ковёр» остался в capsule — вычищаем и его
         if (info.capsule && !/capsule_616x353\.jpg/.test(info.capsule)) p.cover.capsule = info.capsule;
         else delete p.cover.capsule;
         fixed++;
@@ -1764,7 +1829,7 @@ async function remoteGet(key) {
 async function remoteHit(key) {
   try {
     const r = await fetch(`${COUNTER_API}/hit/${CONFIG.counterNS}/${key}`);
-    return r.ok;
+    return r.ok; // false — сеть/лимит 30 запр./10 c: hit не учтён и будет повторён
   } catch (e) { return false; }
 }
 
@@ -1783,11 +1848,14 @@ async function syncCounters() {
   render();
 }
 
+// ---------- Уникальные посещения (плашка видна только админу) ----------
 const LS_UV_EVER = "russifiers_uv_ever";
 const LS_UV_TOT_ACK = "russifiers_uv_total_ack";
+// hit может потеряться (сеть, лимит Abacus, блокировщик) — ставим флаг-квитанцию ДО отправки
+// и повторяем на следующих визитах, пока сервис не подтвердит (иначе «всего» занижено)
 async function countVisit() {
   try {
-    if (state.token) return;
+    if (state.token) return; // собственные визиты администратора не считаем
     if (!localStorage.getItem(LS_UV_EVER)) {
       localStorage.setItem(LS_UV_EVER, "1");
       localStorage.setItem(LS_UV_TOT_ACK, "1");
@@ -1806,6 +1874,7 @@ async function showVisitors() {
   const tEl = $("uvTotal");
   if (tEl) tEl.textContent = fmt(total);
 }
+// Панель открывается при наведении на плашку (на телефонах — по касанию, там наведения нет)
 const uvWrap = document.querySelector(".uv-wrap");
 const uvPanel = $("visitorsPanel");
 let uvHideTimer = null;
@@ -2017,6 +2086,7 @@ if (document.fonts && document.fonts.ready) {
 });
  $("search").addEventListener("input", e => { query = e.target.value.toLowerCase(); render(); });
 
+ // Мобильная версия: лупа вместо поля — по тапу поле выдвигается поверх элементов строки
  const toolbarEl = document.querySelector(".toolbar");
  $("searchToggle").addEventListener("click", () => {
    toolbarEl.classList.add("search-open");
@@ -2061,8 +2131,13 @@ grid.addEventListener("click", e => {
 let openedId = null;
 const steamStoreURL = p => p.cover?.appid ? `https://store.steampowered.com/app/${p.cover.appid}/` : null;
 
+// Высота окна игры подгоняется под высоту обложки слева; обложка не обрезается,
+// а если ссылок много — они листаются внутри правой части.
 function syncGameBody() {
   const body = $("gBody"), img = $("gCover"), link = $("gCoverLink");
+  // у новых игр Steam вертикальный library_600x900 раздаёт только по hash-адресу из клиентского
+  // манифеста (в открытых API и HTML его нет). Если в вертикальный слот загрузилась горизонтальная
+  // обложка — оформляем слот как в библиотеке Steam: размытая растянутая подложка + чёткий арт
   const wide = !isNarrowScreen() && img.naturalWidth && img.src && !img.src.startsWith("data:")
     && (img.naturalWidth / img.naturalHeight > 1.2);
   link.classList.toggle("wide-cover", !!wide);
@@ -2072,6 +2147,7 @@ function syncGameBody() {
     body.style.maxHeight = "";
     return;
   }
+  // 375 — высота высокой обложки 600×900 при ширине колонки 250px; 340 — прежний минимум окна
   const h = Math.round(img.getBoundingClientRect().height) || 375;
   body.style.maxHeight = Math.min(Math.round(window.innerHeight * 0.82), Math.max(h, 340)) + "px";
 }
@@ -2157,6 +2233,8 @@ function openGame(id) {
 // ---------- Вход администратора ----------
 function setAdmin(on) {
   document.body.classList.toggle("admin", on);
+  // tooltip «Вход администратора» выдал бы тайный вход — гостям подсказки нет;
+  // вошедшему админу напоминаем, как выйти
   const t = on && state.user ? "Вошли как " + state.user + " — нажмите, чтобы выйти" : "";
   for (const el of [$("siteLogo"), $("logoFallback")])
     t ? (el.title = t) : el.removeAttribute("title");
@@ -2206,7 +2284,7 @@ const setNote = html => { $("fNote").innerHTML = html || ""; };
 function effectiveCover() {
   const url = $("fCoverUrl").value.trim();
   if (url) return { url };
-  if (formCover.horizontal) return { url: formCover.horizontal };
+  if (formCover.horizontal) return { url: formCover.horizontal }; // загруженная с диска — сразу в превью
   const aid = extractAppId($("fAppId").value);
   if (aid) {
     const info = cachedInfo(aid) || {};
@@ -2215,6 +2293,7 @@ function effectiveCover() {
       appid: aid,
       name: found?.name || info.name || "",
       header: info.header || "",
+      // миниатюра из поиска — запасная обложка на случай, когда API недоступен
       capsule: found?.tiny || info.capsule || ""
     };
   }
@@ -2233,7 +2312,7 @@ function updateCoverPreview() {
   } else {
     label.textContent = c.name ? `Найдено в Steam: «${c.name}»` : `Обложка из Steam (AppID ${c.appid})`;
     setCoverCascade(img, dedupe([
-      c.header,
+      c.header, // точный hash-адрес из Steam — у новых игр стандартные пути 404
       ...(c.appid ? steamHeaderURLs(c.appid) : []),
       c.capsule, ...(c.appid ? steamCapsuleURLs(c.appid) : []),
       phSVG("?")
@@ -2309,10 +2388,12 @@ function queueAppIdLookup(immediate = false) {
         ? "Название и обложка из Steam (точный адрес картинки) — можно отредактировать вручную."
         : "Название из Steam — добираю обложку через поиск…");
       if (!info.header && !$("fCoverUrl").value.trim()) {
+        // маршрут дал только название (steamspy/jina без картинки) — обложку добираем из поиска:
+        // у результата есть миниатюра с hash-адресом, она и станет обложкой карточки
         const slug = titleFromSlug(raw);
         const res = slug ? await Promise.race([
           steamSearch(slug),
-          new Promise(r => setTimeout(() => r(null), 45000))
+          new Promise(r => setTimeout(() => r(null), 45000)) // не держим форму дольше 45 с
         ]) : null;
         if (seq !== appIdSeq) return;
         const hit = res && res.find(x => x.id === String(appid));
@@ -2326,10 +2407,11 @@ function queueAppIdLookup(immediate = false) {
         }
       }
     } else {
+      // API не ответил — ищем игру по названию из ссылки (поиск порой проходит там, где appdetails закрыт)
       const slug = titleFromSlug(raw);
       const res = slug ? await Promise.race([
         steamSearch(slug),
-        new Promise(r => setTimeout(() => r(null), 45000))
+        new Promise(r => setTimeout(() => r(null), 45000)) // не держим форму дольше 45 с
       ]) : null;
       if (seq !== appIdSeq) return;
       const hit = res && res.find(x => x.id === String(appid));
@@ -2481,8 +2563,12 @@ function refreshOrder() {
   if (det !== "other") sel.value = det;
 });
 
-// ---------- Обложки из локальных файлов ----------
-let formCover = { horizontal: undefined, vertical: undefined };
+// ---------- Обложки из локальных файлов (репозиторий, папка covers/<игра>) ----------
+// Steam хранит обложки локально: C:\Program Files (x86)\Steam\appcache\librarycache\<AppID>\
+// (вертикальная — library_600x900.jpg, горизонтальная — header.jpg). Файл копируется
+// в репозиторий через GitHub Contents API и дальше живёт на сайте независимо от Steam CDN:
+// у новых игр hash-адрес вертикали из браузера недостижим — резервная обложка решает это.
+let formCover = { horizontal: undefined, vertical: undefined }; // undefined — не трогали, null — убрали, строка — новый адрес
 let coverPickSlot = null;
 
 const safeFolderName = t => String(t || "").replace(/[\\/:*?"<>|#%+]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "обложки";
@@ -2599,6 +2685,7 @@ function xhrSend(url, { method = "PUT", headers = {}, body, onProgress } = {}) {
   });
 }
 
+// —— Яндекс.Диск: один PUT (без докачки) + публикация ——
 function yaApi(path, opts = {}) {
   return fetch("https://cloud-api.yandex.net" + path,
     { ...opts, headers: { Authorization: "OAuth " + yaToken(), ...(opts.headers || {}) } });
@@ -2615,7 +2702,7 @@ async function yaUpload(file, barId, stateId) {
     const name = i ? file.name.replace(/(\.[^.]*)$/, ` (${i})$1`) : file.name;
     const p = "/" + folder + "/" + name;
     const r = await yaApi(`/v1/disk/resources/upload?path=${encodeURIComponent(p)}&overwrite=false`);
-    if (r.status === 409) continue;
+    if (r.status === 409) continue; // имя занято — пробуем «имя (2)»
     if (!r.ok) throw new Error("HTTP " + r.status);
     href = { url: (await r.json()).href, path: p };
     break;
@@ -2632,6 +2719,7 @@ async function yaUpload(file, barId, stateId) {
   return link;
 }
 
+// —— Google Drive: resumable частями по 8 МБ (можно докачать) ——
 function loadGsi() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
   return new Promise((resolve, reject) => {
@@ -2709,6 +2797,7 @@ async function gdUpload(file, barId, stateId) {
   if (!init.ok) throw new Error("сессия HTTP " + init.status);
   const loc = init.headers.get("Location") || init.headers.get("location");
   if (!loc) {
+    // Резерв: адрес сессии не отдали — multipart одним запросом
     upState(stateId, "загрузка…");
     const fd = new FormData();
     fd.append("metadata", new Blob([JSON.stringify({ name: file.name, parents: [folderId] })], { type: "application/json" }));
@@ -2737,6 +2826,7 @@ async function gdUpload(file, barId, stateId) {
   }
 }
 
+// —— Общий процесс: параллельно на оба диска ——
 let uploading = false;
 $("upBtn").addEventListener("click", () => {
   if (uploading) return;
@@ -2773,6 +2863,7 @@ $("upFile").addEventListener("change", async () => {
   $("upBtn").disabled = false;
 });
 
+// —— Окно «Подключить диски» ——
 function openDrives() {
   $("yaTokenInput").value = yaToken();
   updateDriveStates();
@@ -2840,21 +2931,13 @@ $("drivesClose").addEventListener("click", () => $("drivesModal").classList.add(
     if (c.url) cover = { url: c.url };
     else {
       cover = { appid: c.appid, name: c.name || appInfoCache[c.appid]?.name || "" };
-      // FIX #6: пишем URL только если он реальный (из API с hash-сегментом).
-      // Заведомо битый статический steamHeaderURLs[0] (404 у новых игр Steam) в data.json
-      // не сохраняем — healCover доберёт точный адрес при первом рендере карточки.
-      if (c.header) cover.url = c.header;
-      // og:image («ковёр») не публикуем ни в url, ни в capsule
+      cover.url = c.header || steamHeaderURLs(c.appid)[0];
+      // og:image («ковёр») не публикуем ни в url, ни в capsule — только настоящие обложки и миниатюры
       if (c.capsule && !/capsule_616x353\.jpg/.test(c.capsule)) cover.capsule = c.capsule;
     }
   }
-  // При редактировании сохраняем прежние url/capsule, если форма их не переопределила:
-  // так уже вылеченный hash-URL не потеряется при правке других полей
-  if (editId && cover) {
-    const prev = state.projects.find(x => x.id === editId)?.cover || {};
-    if (!cover.url && prev.url) cover.url = prev.url;
-    if (!cover.capsule && prev.capsule) cover.capsule = prev.capsule;
-  }
+  // обложки, загруженные с диска (covers/<игра>/…): formCover хранит изменения сессии —
+  // undefined «не трогали» (переносим из прежней карточки), null — убрали, строка — новый файл
   const prevCover = editId ? (state.projects.find(x => x.id === editId)?.cover || {}) : {};
   const slots = {};
   for (const slot of ["horizontal", "vertical"]) {
@@ -2928,7 +3011,9 @@ function banner(text) {
 (function setupScrollBtn() {
   const btn = $("scrollBtn");
   if (!btn) return;
+
   const toTop = () => window.scrollTo({ top: 0, behavior: "smooth" });
+
   let ticking = false;
   window.addEventListener("scroll", () => {
     if (!ticking) {
@@ -2939,6 +3024,7 @@ function banner(text) {
       });
     }
   }, { passive: true });
+
   btn.addEventListener("click", toTop);
 })();
 
@@ -2962,7 +3048,7 @@ function banner(text) {
   }
   try { await loadData(); }
   catch (e) { banner("Не удалось загрузить данные из репозитория: " + esc(e.message)); }
-  initMetrica(state.metricaId || CONFIG.metricaId);
+  initMetrica(state.metricaId || CONFIG.metricaId); // ключ из data.json, при сбое — запасной из CONFIG
   countVisit();
   renderSite();
   renderDonate();
