@@ -1012,10 +1012,16 @@ function coverURLs(p) {
   const c = p.cover || {};
   // Точный адрес, выученный ранее из Steam (кэш в localStorage) — сразу после стандартных путей
   const healed = c.appid ? cachedInfo(c.appid) : null;
+  // если в data.json затесался og:image (capsule_616x353, «ковёр»), перед ним пробуем миниатюру
+  // с правильным артом из кэша/карточки — сам «ковёр» остаётся последней запаской перед заглушкой
+  const ogUrl = /capsule_616x353\.jpg/.test(c.url || "");
+  const tiny = healed && healed.capsule && !/capsule_616x353\.jpg/.test(healed.capsule) ? healed.capsule : "";
   const urls = [
     ...(healed && healed.header ? [healed.header] : []), // точный hash-адрес — первым
     ...(c.appid ? steamHeaderURLs(c.appid) : []),
-    c.url, c.capsule, ...(c.appid ? steamCapsuleURLs(c.appid) : []),
+    ...(ogUrl && tiny ? [tiny] : []),
+    ...(ogUrl && c.capsule && !/capsule_616x353\.jpg/.test(c.capsule) ? [c.capsule] : []),
+    c.url, ...(ogUrl ? [] : [c.capsule]), ...(c.appid ? steamCapsuleURLs(c.appid) : []),
     phSVG((p.title[0] || "?").toUpperCase())
   ];
   return dedupe(urls);
@@ -1115,17 +1121,29 @@ const appInfoCache = (() => {
   // чистим кэш от «названий» со страниц-заглушек, попавших туда до проверки
   let dirty = false;
   for (const k of Object.keys(v)) {
-    const name = typeof v[k] === "string" ? v[k] : (v[k] && v[k].name);
+    const e = v[k];
+    if (e && typeof e === "object" && e.header && /capsule_616x353\.jpg/.test(e.header)) {
+      // в старых версиях og:image (capsule_616x353) закэшировался как header — «ковёр» вместо обложки
+      v[k] = { ...e, header: "", capsule: e.capsule || e.header };
+      dirty = true;
+    }
+    const name = typeof e === "string" ? e : (e && e.name);
     if (name && BAD_PAGE_RE.test(name)) { delete v[k]; dirty = true; }
   }
   if (dirty) { try { localStorage.setItem(LS_APPNAMES, JSON.stringify(v)); } catch (e) {} }
   return v;
 })();
-function cacheInfo(id, info) {
+// og:image (capsule_616x353) никогда не считается header-обложкой: пропорция «выше» слота сайта,
+// карточка превращается в «ковёр» (Red Rising). Такой адрес живёт только в capsule (миниатюра-запаска)
+const demoteOg = info => (info && typeof info === "object" && info.header && /capsule_616x353\.jpg/.test(info.header))
+  ? { ...info, header: "", capsule: info.capsule || info.header }
+  : info;
+function cacheInfo(id, infoRaw) {
+  let info = demoteOg(infoRaw); // capsule_616x353 в поле header не допускаем даже в кэш
   if (info && info.name && BAD_PAGE_RE.test(info.name)) info = { ...info, name: "" }; // мусор не кэшируем
   // парциальные ответы (только название / только картинка) не должны стирать данные друг друга:
   // иначе самолечение, получив «название без обложки», затирает миниатюру, найденную поиском
-  const old = appInfoCache[id];
+  const old = demoteOg(appInfoCache[id]); // старый og:image-header тоже не возвращаем в оборот
   if (info) {
     if (typeof old === "string") { if (!info.name) info.name = old; }
     else if (old) {
@@ -1142,7 +1160,8 @@ function cacheInfo(id, info) {
 function cachedInfo(id) {
   const v = appInfoCache[id];
   if (!v) return null;
-  return typeof v === "string" ? { name: v, header: "", capsule: "" } : v;
+  if (typeof v === "string") return { name: v, header: "", capsule: "" };
+  return demoteOg(v); // подстраховка: og:image в поле header не отдаём даже из кэша
 }
 const APP_ROUTES = [
   // r.jina.ai с x-return-format: html возвращает исходный HTML мимо своего конвертера в markdown
@@ -1169,8 +1188,9 @@ const APP_ROUTES = [
     parse: j => {
       const d = j && j.data;
       if (!d || !(d.image && d.image.url)) return null;
+      // og:image microlink — capsule_616x353 («ковёр»): в header не попадает, идёт в capsule
       return { name: cleanTitle(String(d.title || "").replace(/\s*\|\s*Steam\s*$/i, "")) || "",
-               header: String(d.image.url).replace(/^http:/, "https:"), capsule: "" };
+               header: "", capsule: String(d.image.url).replace(/^http:/, "https:") };
     } },
   { name:"appdetails", url: id => `https://store.steampowered.com/api/appdetails?appids=${id}&cc=US&l=russian`,
     parse: (j, id) => {
@@ -1212,15 +1232,16 @@ function parseOgTitle(html) {
 }
 function parseOg(html, id) {
   const im = html.match(/<meta\s+property="og:image"\s+content="([^"]+)"/i);
-  let header = im ? im[1].replace(/^http:/, "https:") : "";
+  // og:image у Steam — capsule_616x353 («ковёр», пропорция выше слота сайта): в header ему не место.
+  // Настоящий header.jpg 460x215 есть в HTML страницы: у новых игр — с hash-сегментом, у старых — классический путь
+  let header = "";
   if (id) {
-    // og:image у Steam — capsule_616x353 (пропорция «выше» слота сайта). Настоящий header.jpg
-    // 460x215 есть в HTML страницы: у новых игр — с hash-сегментом, у старых — классический путь
     const hm = html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/store_item_assets/steam/apps/" + id + "/[0-9a-f]{10,}/header\\.jpg", "i"))
             || html.match(new RegExp("https://(?:[a-z0-9-]+\\.)+steamstatic\\.com/steam/apps/" + id + "/header\\.jpg", "i"));
     if (hm) header = hm[0];
   }
-  return { name: parseOgTitle(html) || "", header, capsule: "" };
+  // og:image остаётся признаком живой страницы (заглушки его не имеют) и запасной картинкой
+  return { name: parseOgTitle(html) || "", header, capsule: im ? im[1].replace(/^http:/, "https:") : "" };
 }
 async function tryRoute(route, proxy, appid, ms) {
   const r = await fetchTimeout(proxy.wrap(route.url(appid)), ms, route.headers);
@@ -1234,7 +1255,7 @@ async function tryRoute(route, proxy, appid, ms) {
     info = parseOg(text, appid);
     // настоящая карточка Steam всегда имеет og:image; страницы-заглушки («Access Denied»,
     // Cloudflare-челлендж, «недоступно в регионе») — нет: без картинки маршрут не считается ответившим
-    if (!info.header) throw new Error("og:image не найден — страница-заглушка?");
+    if (!info.header && !info.capsule) throw new Error("og:image не найден — страница-заглушка?");
     if (!info.name) throw new Error("og:title не найден"); // настоящая страница имеет оба тега
   } else if (route.text) {
     info = route.text(text, appid);
@@ -1522,8 +1543,9 @@ const isConstructedUrl = (p) => {
 };
 async function autoHealCovers() {
   if (!state.token) return;
-  // обложки, попавшие в карточку из og:image (capsule_616x353), заменяем на header.jpg из Steam
-  const isOgCover = p => /capsule_616x353\.jpg/.test(p.cover?.url || "");
+  // обложки, попавшие в карточку из og:image (capsule_616x353), заменяем на header.jpg из Steam;
+  // «ковёр» мог попасть и в cover.url, и в cover.capsule — лечим оба поля
+  const isOgCover = p => /capsule_616x353\.jpg/.test(p.cover?.url || "") || /capsule_616x353\.jpg/.test(p.cover?.capsule || "");
   const need = state.projects.filter(p =>
     p.cover?.appid && !autoHealTried.has(p.cover.appid) &&
     (isOgCover(p) || ((!p.cover.url || isConstructedUrl(p)) && !cachedInfo(p.cover.appid)?.header)));
@@ -1535,7 +1557,15 @@ async function autoHealCovers() {
       const info = await fetchAppInfo(p.cover.appid);
       if (info?.header && info.header !== p.cover.url) {
         p.cover.url = info.header;
-        if (info.capsule) p.cover.capsule = info.capsule;
+        // og:image («ковёр») обратно в data.json не пишем — только настоящие обложки/миниатюры;
+        // старый «ковёр» из cover.capsule тоже вычищаем
+        if (info.capsule && !/capsule_616x353\.jpg/.test(info.capsule)) p.cover.capsule = info.capsule;
+        else if (p.cover.capsule && /capsule_616x353\.jpg/.test(p.cover.capsule)) delete p.cover.capsule;
+        fixed++;
+      } else if (info?.header && info.header === p.cover.url && isOgCover(p)) {
+        // адрес уже верный, но «ковёр» остался в capsule — вычищаем и его
+        if (info.capsule && !/capsule_616x353\.jpg/.test(info.capsule)) p.cover.capsule = info.capsule;
+        else delete p.cover.capsule;
         fixed++;
       }
     } catch (e) {}
@@ -2773,7 +2803,8 @@ $("drivesClose").addEventListener("click", () => $("drivesModal").classList.add(
     else {
       cover = { appid: c.appid, name: c.name || appInfoCache[c.appid]?.name || "" };
       cover.url = c.header || steamHeaderURLs(c.appid)[0];
-      if (c.capsule) cover.capsule = c.capsule;
+      // og:image («ковёр») не публикуем ни в url, ни в capsule — только настоящие обложки и миниатюры
+      if (c.capsule && !/capsule_616x353\.jpg/.test(c.capsule)) cover.capsule = c.capsule;
     }
   }
 
