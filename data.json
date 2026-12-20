@@ -255,7 +255,9 @@
       "id": "monopoly-mvlp6rew",
       "title": "MONOPOLY",
       "cover": {
-        "url": "https://images.igdb.com/igdb/image/upload/t_1080p/co631b.jpg"
+        "url": "https://images.igdb.com/igdb/image/upload/t_1080p/co631b.jpg",
+        "horizontal": "covers/MONOPOLY/horizontal.jpg",
+        "vertical": "covers/MONOPOLY/vertical.jpg"
       },
       "links": [
         {
