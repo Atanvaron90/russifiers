@@ -132,6 +132,16 @@
   @media (min-width:1140px) {
     .uv-wrap { position:absolute; top:20px; right:20px; }
   }
+  /* Кнопка сброса счётчика посещений — внутри панели .v-panel */
+  #uvReset {
+    width:100%; margin-top:8px; padding:6px 10px; font-size:.8rem;
+    background:none; border:1px solid var(--border); border-radius:8px;
+    color:var(--muted); cursor:pointer; font-family:inherit;
+    transition: border-color .15s, color .15s;
+  }
+  #uvReset:hover { border-color:#ff6b6b; color:#ff6b6b; }
+  #uvReset:disabled { opacity:.5; cursor:default; }
+
   .tool-btn { padding:12px 16px; background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:10px; cursor:pointer; font-size:.95rem; }
   .tool-btn:hover { border-color:var(--accent); }
   .tool-btn.primary { background:var(--accent); border-color:var(--accent); color:#fff; font-weight:600; }
@@ -272,7 +282,7 @@
   .cover-preview img { width:180px; aspect-ratio:460/215; object-fit:cover; border-radius:8px; background:var(--field); flex:none; }
   .cov-right { flex:1; min-width:0; }
 
-  /* Компактные строки для загрузки обложек из файла (drag&drop + выбор) */
+  /* Компактные строки для загрузки обложек из файла */
   .cover-files { display:flex; flex-direction:column; gap:8px; margin-top:10px; }
   .cover-row {
     display:flex; align-items:center; gap:8px;
@@ -531,6 +541,7 @@
       <div id="visitorsPanel" class="v-panel hidden" role="status">
         <div class="v-row">Всего посетителей — <b id="uvTotal">—</b></div>
         <div class="f-title">считаются разные браузеры за всё время: повторный визит того же человека число не увеличивает</div>
+        <button id="uvReset" type="button" title="Обнулить счётчик посещений (действие необратимо)">↺ Сбросить до 0</button>
       </div>
     </div>
     <button id="gearBtn" class="gear-btn" type="button" title="Настройки поиска">⚙️</button>
@@ -979,7 +990,6 @@ const steamTallURLs = appid => [
   `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`,
   `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appid}/library_600x900.jpg`
 ];
-// shared.fastly — новый домен Steam; для некоторых игр отдаёт header.jpg без hash-сегмента
 const steamHeaderURLs = appid => [
   `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`,
   `https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/${appid}/header.jpg`,
@@ -1000,8 +1010,6 @@ function phSVG(letter) {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="460" height="215"><rect width="460" height="215" fill="#232735"/><text x="50%" y="56%" font-size="84" fill="#6c5ce7" text-anchor="middle" dominant-baseline="middle" font-family="Arial">${esc(letter)}</text></svg>`;
   return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
 }
-// healCover вызывается ТОЛЬКО при исчерпании всей цепочки (дошли до заглушки) — так вертикальные
-// обложки в окне игры не подменяются горизонтальными, а Red Rising получает правильный header.
 const healTried = new Set();
 async function healCover(img, appid) {
   appid = String(appid);
@@ -1013,7 +1021,7 @@ async function healCover(img, appid) {
       img.onerror = () => { img.onerror = null; };
       img.src = info.header;
     } else {
-      healTried.delete(appid); // не получилось — разрешаем повтор позже
+      healTried.delete(appid);
     }
   } catch (e) {
     healTried.delete(appid);
@@ -1032,8 +1040,6 @@ function setCoverCascade(img, urls, healAppId) {
   };
   img.src = urls[0];
 }
-// В цепочку НЕ включаем capsule_616x353 — это «ковёр» из og:image, он бесполезен.
-// Если у игры нет header — цепочка дойдёт до заглушки и сработает healCover (получит точный hash-URL).
 function coverURLs(p) {
   const c = p.cover || {};
   const healed = c.appid ? cachedInfo(c.appid) : null;
@@ -1061,7 +1067,6 @@ function fetchTimeout(url, ms = 8000, headers) {
   return fetch(url, { signal: ctrl.signal, ...(headers ? { headers } : {}) }).finally(() => clearTimeout(t));
 }
 
-// cors-dev добавлен первым — новые прокси работают там, где старые лежат (521/522/401)
 const STEAM_PROXIES = [
   { name:"cors-dev",      wrap: u => "https://proxy.cors.dev/" + u },
   { name:"direct",        wrap: u => u },
@@ -1275,13 +1280,10 @@ async function tryRoute(route, proxy, appid, ms) {
   }
   return info;
 }
-// Приоритет: jina-api (прямой, без CORS) → appdetails через прокси → общий скан.
-// Это гарантирует получение точного hash-URL header_image для новых игр (Red Rising и др.).
 async function fetchAppInfo(appid) {
   const cached = cachedInfo(appid);
   if (cached && cached.header) return cached;
 
-  // 1. jina-api — прямой запрос к appdetails через r.jina.ai
   const jinaApiRoute = APP_ROUTES.find(r => r.name === "jina-api");
   if (jinaApiRoute) {
     try {
@@ -1294,7 +1296,6 @@ async function fetchAppInfo(appid) {
     }
   }
 
-  // 2. appdetails через все прокси (кроме direct — CORS не пропустит)
   const appDetailsRoute = APP_ROUTES.find(r => r.name === "appdetails");
   if (appDetailsRoute) {
     for (const proxy of STEAM_PROXIES) {
@@ -1308,7 +1309,6 @@ async function fetchAppInfo(appid) {
     }
   }
 
-  // 3. Общий скан
   let fallback = null;
   const saved = localStorage.getItem(LS_APP_ROUTE);
   if (saved) {
@@ -1360,7 +1360,6 @@ async function scanAppInfo(appid) {
   try {
     info = await Promise.any(tasks);
   } catch (e) { info = null; }
-  // Увеличенное ожидание «с обложкой» — успевают ответить медленные прокси-appdetails и jina-api
   if (info && !info.header) {
     const withHeader = tasks.map(t => t.then(x => { if (!x.header) throw new Error("только название"); return x; }));
     const better = await Promise.race([
@@ -1395,8 +1394,6 @@ function migrate(p) {
   delete p.stale;
   if (p.badge && !p.badge.text) delete p.badge;
   if (p.cover && p.cover.url && !p.cover.appid) {
-    // covers/... — это не ссылка, а слот локального файла. Переносим в horizontal
-    // (если там ещё пусто), а из url убираем — иначе карточка навсегда «цепляется» за файл.
     if (/^covers\//.test(p.cover.url)) {
       if (!p.cover.horizontal) p.cover.horizontal = p.cover.url;
       delete p.cover.url;
@@ -1425,8 +1422,6 @@ function utf8B64(str) {
 }
 async function getSha(file) {
   try {
-    // cache-buster: без него браузер может вернуть закэшированный SHA (GitHub отдаёт
-    // Cache-Control: private, max-age=60), и PUT с этим SHA снова упадёт с 409
     const j = await gh(`/repos/${CONFIG.owner}/${CONFIG.repo}/contents/${encPath(file)}?ref=${CONFIG.branch}&_=${Date.now()}`);
     return j.sha;
   } catch (e) { return null; }
@@ -1448,8 +1443,6 @@ async function putJson(file, obj, message, retried = 0) {
     else if (file === CONFIG.contactsFile) state.contactsSha = res.content.sha;
     else state.siteSha = res.content.sha;
   } catch (e) {
-    // До двух ретраев с нарастающей паузой: GitHub иногда отдаёт свежий SHA с задержкой
-    // (несколько быстрых сохранений подряд) — пауза даёт ему «устояться»
     if (retried < 2 && /42[02]|409/.test(e.message)) {
       if (file === CONFIG.dataFile) state.dataSha = null;
       else if (file === CONFIG.donateFile) state.donateSha = null;
@@ -1838,6 +1831,13 @@ async function remoteHit(key) {
     return r.ok;
   } catch (e) { return false; }
 }
+// Установка значения счётчика (используется кнопкой сброса)
+async function remoteSet(key, value = 0) {
+  try {
+    const r = await fetch(`${COUNTER_API}/set/${CONFIG.counterNS}/${key}/${value}`);
+    return r.ok;
+  } catch (e) { return false; }
+}
 
 let lastSync = 0;
 async function syncCounters() {
@@ -1854,14 +1854,43 @@ async function syncCounters() {
   render();
 }
 
+// ---------- Уникальные посещения (плашка видна только админу) ----------
 const LS_UV_EVER = "russifiers_uv_ever";
 const LS_UV_TOT_ACK = "russifiers_uv_total_ack";
+const LS_ADMIN_BROWSER = "russifiers_admin_browser";
+const UV_COOKIE = "russifiers_uv_ever";
+
+function getCookie(name) {
+  const m = document.cookie.match(new RegExp("(?:^|; )" + name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "=([^;]*)"));
+  return m ? decodeURIComponent(m[1]) : "";
+}
+function setCookie(name, value, days = 365) {
+  const exp = new Date(Date.now() + days * 86400000).toUTCString();
+  document.cookie = `${name}=${encodeURIComponent(value)}; expires=${exp}; path=/; SameSite=Lax`;
+}
+
+// Помечаем браузер как админский — навсегда (localStorage + cookie).
+// С этого момента визиты с этого браузера НИКОГДА не считаются посетителями,
+// даже если админ выйдет, токен протухнет или localStorage будет очищен.
+function markAdminBrowser() {
+  try {
+    localStorage.setItem(LS_ADMIN_BROWSER, "1");
+    localStorage.setItem(LS_UV_EVER, "1");
+    setCookie(UV_COOKIE, "1");
+  } catch (e) {}
+}
+
+// hit может потеряться (сеть, лимит Abacus, блокировщик) — ставим флаг-квитанцию ДО отправки
+// и повторяем на следующих визитах, пока сервис не подтвердит (иначе «всего» занижено)
 async function countVisit() {
   try {
-    if (state.token) return;
-    if (!localStorage.getItem(LS_UV_EVER)) {
+    if (state.token) { markAdminBrowser(); return; }
+    if (localStorage.getItem(LS_ADMIN_BROWSER) === "1") return;
+    const everSeen = localStorage.getItem(LS_UV_EVER) === "1" || getCookie(UV_COOKIE) === "1";
+    if (!everSeen) {
       localStorage.setItem(LS_UV_EVER, "1");
       localStorage.setItem(LS_UV_TOT_ACK, "1");
+      setCookie(UV_COOKIE, "1");
     }
     if (localStorage.getItem(LS_UV_TOT_ACK) && await remoteHit("uvTotal"))
       localStorage.removeItem(LS_UV_TOT_ACK);
@@ -1877,6 +1906,30 @@ async function showVisitors() {
   const tEl = $("uvTotal");
   if (tEl) tEl.textContent = fmt(total);
 }
+
+// Кнопка сброса счётчика посещений до 0
+$("uvReset").addEventListener("click", async () => {
+  if (!state.token) { alert("Только для администратора"); return; }
+  if (!confirm("Сбросить счётчик посещений до 0?\n\nДействие необратимо — счётчик начнётся с нуля.")) return;
+  const btn = $("uvReset");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  const lbl = btn.textContent;
+  btn.textContent = "Сброс…";
+  try {
+    const ok = await remoteSet("uvTotal", 0);
+    if (!ok) throw new Error("сервер не подтвердил сброс");
+    // Этот браузер — админский, помечаем его, чтобы после сброса он не добавил +1
+    markAdminBrowser();
+    await showVisitors();
+    toast("Счётчик посещений сброшен до 0", "ok", 3000);
+  } catch (e) {
+    toast("Не удалось сбросить счётчик: " + e.message, "err", 5000);
+  }
+  btn.disabled = false;
+  btn.textContent = lbl;
+});
+
 const uvWrap = document.querySelector(".uv-wrap");
 const uvPanel = $("visitorsPanel");
 let uvHideTimer = null;
@@ -2232,6 +2285,7 @@ function openGame(id) {
 // ---------- Вход администратора ----------
 function setAdmin(on) {
   document.body.classList.toggle("admin", on);
+  if (on) markAdminBrowser();
   const t = on && state.user ? "Вошли как " + state.user + " — нажмите, чтобы выйти" : "";
   for (const el of [$("siteLogo"), $("logoFallback")])
     t ? (el.title = t) : el.removeAttribute("title");
@@ -2278,9 +2332,10 @@ let titlePick = null, lastFound = [], titleAuto = false;
 
 const setNote = html => { $("fNote").innerHTML = html || ""; };
 
+// Локальный файл репозитория (covers/...) — это НЕ «ссылка на картинку», а слот formCover.horizontal.
+// effectiveCover возвращает API-обложку или titlePick; загруженный файл добавляется в save-обработчике.
 function effectiveCover() {
   const url = $("fCoverUrl").value.trim();
-  // локальный файл репозитория (covers/...) — НЕ ссылка на картинку, это слот formCover.horizontal
   if (url && !/^covers\//.test(url)) return { url };
   const aid = extractAppId($("fAppId").value);
   if (aid) {
@@ -2300,8 +2355,7 @@ function updateCoverPreview() {
   const box = $("coverPreview"), img = $("covImg"), label = $("covLabel"), alts = $("covAlts");
   const p = editId ? state.projects.find(x => x.id === editId) : null;
 
-  // Локально загруженная горизонталь — приоритет для превью.
-  // formCover.horizontal: undefined — не трогали (берём сохранённый), null — убрали, строка — новый файл.
+  // Локально загруженная горизонталь — приоритет для превью
   const hSrc = formCover.horizontal !== undefined
     ? formCover.horizontal
     : (p?.cover?.horizontal || "");
@@ -2677,7 +2731,6 @@ $("coverFileInput").addEventListener("change", async e => {
 
 $("clearHCover").addEventListener("click", () => {
   formCover.horizontal = null;
-  // если в поле «Ссылка на картинку» осел локальный путь — убираем, иначе превью останется «своей ссылкой»
   if (/^covers\//.test($("fCoverUrl").value.trim())) $("fCoverUrl").value = "";
   updateCoverFiles();
   updateCoverPreview();
@@ -2707,7 +2760,6 @@ document.querySelectorAll(".cover-row").forEach(row => {
   });
 });
 
-// Копирование относительного пути к папке с обложками Steam
 $("copyCoverPath").addEventListener("click", async () => {
   const aid = extractAppId($("fAppId").value);
   const path = `appcache\\librarycache\\${aid || "<AppID>"}\\`;
@@ -2987,13 +3039,10 @@ $("drivesClose").addEventListener("click", () => $("drivesModal").classList.add(
     if (c.url) cover = { url: c.url };
     else {
       cover = { appid: c.appid, name: c.name || appInfoCache[c.appid]?.name || "" };
-      // Пишем URL только если он реальный (из API с hash-сегментом). Битый статический
-      // steamHeaderURLs[0] в data.json не сохраняем — healCover доберёт точный адрес при рендере.
       if (c.header) cover.url = c.header;
       if (c.capsule && !/capsule_616x353\.jpg/.test(c.capsule)) cover.capsule = c.capsule;
     }
   }
-  // При редактировании сохраняем прежние url/capsule, если форма их не переопределила
   if (editId && cover) {
     const prev = state.projects.find(x => x.id === editId)?.cover || {};
     if (!cover.url && prev.url) cover.url = prev.url;
