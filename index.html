@@ -1395,8 +1395,15 @@ function migrate(p) {
   delete p.stale;
   if (p.badge && !p.badge.text) delete p.badge;
   if (p.cover && p.cover.url && !p.cover.appid) {
-    const m = String(p.cover.url).match(/steam\/apps\/(\d{2,10})\//);
-    if (m) p.cover.appid = m[1];
+    // covers/... — это не ссылка, а слот локального файла. Переносим в horizontal
+    // (если там ещё пусто), а из url убираем — иначе карточка навсегда «цепляется» за файл.
+    if (/^covers\//.test(p.cover.url)) {
+      if (!p.cover.horizontal) p.cover.horizontal = p.cover.url;
+      delete p.cover.url;
+    } else {
+      const m = String(p.cover.url).match(/steam\/apps\/(\d{2,10})\//);
+      if (m) p.cover.appid = m[1];
+    }
   }
   return p;
 }
@@ -2273,7 +2280,8 @@ const setNote = html => { $("fNote").innerHTML = html || ""; };
 
 function effectiveCover() {
   const url = $("fCoverUrl").value.trim();
-  if (url) return { url };
+  // локальный файл репозитория (covers/...) — НЕ ссылка на картинку, это слот formCover.horizontal
+  if (url && !/^covers\//.test(url)) return { url };
   const aid = extractAppId($("fAppId").value);
   if (aid) {
     const info = cachedInfo(aid) || {};
@@ -2495,7 +2503,8 @@ function openForm(id = null) {
   $("fSave").textContent = p ? "Сохранить" : "Опубликовать";
   $("fAppId").value = p?.cover?.appid ? String(p.cover.appid) : "";
   $("fTitle").value = p ? p.title : "";
-  $("fCoverUrl").value = p?.cover?.url && !p.cover.appid ? p.cover.url : "";
+  // локальный файл covers/... в поле «Ссылка на картинку» не подставляем — он живёт в слоте horizontal
+  $("fCoverUrl").value = (p?.cover?.url && !p.cover.appid && !/^covers\//.test(p.cover.url)) ? p.cover.url : "";
   const b = p?.badge;
   $("fBadgeOn").checked = !!b;
   $("fBadgeText").value = b?.text || BADGE_DEFAULT.text;
@@ -2666,8 +2675,18 @@ $("coverFileInput").addEventListener("change", async e => {
   if (file && slot) await handleCoverFile(file, slot);
 });
 
-$("clearHCover").addEventListener("click", () => { formCover.horizontal = null; updateCoverFiles(); updateCoverPreview(); });
-$("clearVCover").addEventListener("click", () => { formCover.vertical = null; updateCoverFiles(); });
+$("clearHCover").addEventListener("click", () => {
+  formCover.horizontal = null;
+  // если в поле «Ссылка на картинку» осел локальный путь — убираем, иначе превью останется «своей ссылкой»
+  if (/^covers\//.test($("fCoverUrl").value.trim())) $("fCoverUrl").value = "";
+  updateCoverFiles();
+  updateCoverPreview();
+});
+$("clearVCover").addEventListener("click", () => {
+  formCover.vertical = null;
+  if (/^covers\//.test($("fCoverUrl").value.trim())) $("fCoverUrl").value = "";
+  updateCoverFiles();
+});
 $("fTitle").addEventListener("input", updateCoverFiles);
 $("fAppId").addEventListener("input", updateCoverFiles);
 
