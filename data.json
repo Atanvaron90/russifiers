@@ -106,7 +106,7 @@
       "cover": {
         "appid": "1015930",
         "name": "Blood Rage: Digital Edition",
-        "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/1015930/capsule_616x353.jpg?t=1760950360"
+        "url": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/1015930/capsule_616x353.jpg?t=1760950360"
       },
       "links": [
         {
@@ -192,7 +192,7 @@
       "cover": {
         "appid": "274190",
         "name": "Broforce",
-        "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/274190/capsule_616x353.jpg?t=1764247760"
+        "url": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/274190/capsule_616x353.jpg?t=1764247760"
       },
       "links": [
         {
@@ -298,7 +298,7 @@
       "cover": {
         "appid": "965620",
         "name": "Wings of Glory",
-        "url": "https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/965620/capsule_616x353.jpg?t=1767903931"
+        "url": "https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/965620/capsule_616x353.jpg?t=1767903931"
       },
       "links": [
         {
