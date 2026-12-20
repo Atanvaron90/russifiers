@@ -1001,61 +1001,46 @@ function phSVG(letter) {
 // (store_item_assets/steam/apps/<appid>/<hash>/header.jpg), который нельзя вычислить заранее.
 // Когда цепочка стандартных адресов исчерпана (всё 404) и есть AppID, в фоне получаем точный
 // адрес из Steam (fetchAppInfo — через прокси, с кэшем в localStorage) и подставляем картинку.
-const healTried = new Map(); // appid -> timestamp последней попытки (не чаще раза в 30 сек)
+const healTried = new Set();
 async function healCover(img, appid) {
   appid = String(appid);
-  // Если header уже в кэше — подставляем сразу, без ожидания
-  const cached = cachedInfo(appid);
-  if (cached && cached.header) {
-    if (img.isConnected && img.src !== cached.header) {
-      img.dataset.healed = "1";
-      img.onerror = () => { img.onerror = null; };
-      img.src = cached.header;
-    }
-    return;
-  }
-  const last = healTried.get(appid) || 0;
-  if (Date.now() - last < 30000) return;
-  healTried.set(appid, Date.now());
+  if (healTried.has(appid)) return;
+  healTried.add(appid);
   try {
     const info = await fetchAppInfo(appid);
     if (img.isConnected && info && info.header) {
-      img.dataset.healed = "1";
       img.onerror = () => { img.onerror = null; };
       img.src = info.header;
+    } else {
+      healTried.delete(appid); // не получилось — разрешаем повтор позже
     }
-  } catch (e) { /* прокси недоступны — остаётся то, что загрузилось */ }
+  } catch (e) {
+    healTried.delete(appid);
+  }
 }
 function setCoverCascade(img, urls, healAppId) {
   let i = 0;
   img.onerror = () => {
-    if (img.dataset.healed) { img.onerror = null; return; } // header уже подставлен — не трогаем
     i++;
     if (i < urls.length) {
       img.src = urls[i];
-    } else img.onerror = null;
+    } else {
+      img.onerror = null;
+      if (healAppId) healCover(img, healAppId);
+    }
   };
   img.src = urls[0];
-  // Запускаем самолечение СРАЗУ, параллельно с перебором цепочки:
-  // если загрузится миниатюра (capsule), она временно покажется,
-  // а healCover подменит её на правильный header, как только получит его.
-  if (healAppId) healCover(img, healAppId);
 }
+
+
 function coverURLs(p) {
   const c = p.cover || {};
-  // Точный адрес, выученный ранее из Steam (кэш в localStorage) — сразу после стандартных путей
   const healed = c.appid ? cachedInfo(c.appid) : null;
-  // если в data.json затесался og:image (capsule_616x353, «ковёр»), перед ним пробуем миниатюру
-  // с правильным артом из кэша/карточки — сам «ковёр» остаётся последней запаской перед заглушкой
-  const ogUrl = /capsule_616x353\.jpg/.test(c.url || "");
-  const tiny = healed && healed.capsule && !/capsule_616x353\.jpg/.test(healed.capsule) ? healed.capsule : "";
   const urls = [
-    ...(c.horizontal ? [c.horizontal] : []), // загруженная с диска — явный выбор, над всеми автоподстановками
-    ...(healed && healed.header ? [healed.header] : []), // точный hash-адрес — первым
+    ...(c.horizontal ? [c.horizontal] : []),
+    ...(healed && healed.header ? [healed.header] : []),
     ...(c.appid ? steamHeaderURLs(c.appid) : []),
-    ...(ogUrl && tiny ? [tiny] : []),
-    ...(ogUrl && c.capsule && !/capsule_616x353\.jpg/.test(c.capsule) ? [c.capsule] : []),
-    c.url, ...(ogUrl ? [] : [c.capsule]), ...(c.appid ? steamCapsuleURLs(c.appid) : []),
+    c.url,
     phSVG((p.title[0] || "?").toUpperCase())
   ];
   return dedupe(urls);
@@ -1063,7 +1048,7 @@ function coverURLs(p) {
 function gameCoverURLs(p) {
   const c = p.cover || {};
   const urls = [];
-  if (!isNarrowScreen() && c.vertical) urls.push(c.vertical); // загруженная с диска — первым
+  if (!isNarrowScreen() && c.vertical) urls.push(c.vertical);
   if (!isNarrowScreen() && c.appid) urls.push(...steamTallURLs(c.appid));
   urls.push(...coverURLs(p));
   return dedupe(urls);
